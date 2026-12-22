@@ -420,15 +420,26 @@ def home(d, info):
     body = f"<ul class=market>{tiles}</ul><div class=today>{more}<p class=note>{e['src']}</p></div>"
     # 這幾天
     days = list(reversed(entries[:5]))
-    names = [a for a, _, _ in e["lines"]]
-    th = "".join(f"<th scope=col>{x['trade']}</th>" for x in days)
-    tr = ""
-    for a in names:
-        td = ""
-        for x in days:
-            hit = next((ar for n, ar, _ in x["lines"] if n == a), None)
-            td += f'<td><i class="{ARROW[hit][0]}">{hit}</i></td>' if hit else "<td><i>–</i></td>"
-        tr += f"<tr><th scope=row>{soft(a)}</th>{td}</tr>"
+    week = ""
+    for n, (a, _, _) in enumerate(e["lines"]):
+        got = [(x["trade"], *next(((ar, t) for b, ar, t in x["lines"] if b == a), ("", ""))) for x in days]
+        pcts = [re.search(r"[（(]([+-]?[\d.]+)%", t) if n == 0 else None for _, _, t in got]
+        big = max([abs(float(p[1])) for p in pcts if p] or [1]) or 1
+        cols = ""
+        for k, ((dt, ar, _), p) in enumerate(zip(got, pcts)):
+            c = ARROW[ar][0] if ar else "none"
+            if p:  # 大盤：長條高度是實際漲跌幅
+                v = float(p[1])
+                c, h, lab = "up" if v > 0 else "down" if v < 0 else "flat", max(abs(v) / big, .06), f"{v:+.2f}%"
+            else:  # 產業只有方向，長條一樣高
+                h, lab = (.08 if c in ("flat", "none") else 1), ""
+            word = lab or (ARROW[ar][1] if ar else "沒有資料")
+            cols += (f'<li class="d-{c}" style="--h:{h:.3f};--k:{k}" aria-label="{dt} {word}"><span><i></i>{f"<b>{lab}</b>" if lab else ""}</span><small>{dt}</small></li>')
+        # 大盤有漲跌幅就照正負號算，沒有才看箭頭
+        way = [("↑" if float(p[1]) > 0 else "↓" if float(p[1]) < 0 else "→") if p else ar for (_, ar, _), p in zip(got, pcts)]
+        cnt = [way.count(z) for z in "↑↓→"]
+        say = "、".join(f"{w} {c} 天" for w, c in zip(("漲", "跌", "持平"), cnt) if c)
+        week += f'<li{" class=main" if n == 0 else ""} data-seen><div><strong>{soft(a)}</strong><span>{say}</span></div><ol>{cols}</ol></li>'
     old = "".join(f"<details><summary>{md(x['date'])} 盤前　{esc(x['head'] or '大盤 ' + x['lines'][0][1])}</summary>" + "".join(
         f"<p><b>{esc(a)} {ar}</b>：{esc(t)}</p>" for a, ar, t in x["lines"]) + "".join(
         f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in x["more"]) + (f"<p class=note>{x['src']}</p>" if x["src"] else "") + "</details>"
@@ -439,7 +450,7 @@ def home(d, info):
     strip = "".join(f'<li class="card {k}"><b>{label}</b>' + ("".join(
         f'<a href="{{R}}groups/#{slug(n)}">{soft(n)}</a>' for n in names_t[k]) or "<i>這次沒有</i>") + "</li>" for k, label, _ in TIERS)
     body += (f"<section class=block><h2>🔥 族群強弱</h2><p class=note>資料到 {md(d['date'])} 收盤，每週五更新。</p><ul class=strip>{strip}</ul></section>"
-             f"<section class=block><h2>📈 這幾天的漲跌</h2><div class=scroll><table class=days><thead><tr><td></td>{th}</tr></thead><tbody>{tr}</tbody></table></div>"
+             f"<section class=block><h2>📈 這幾天的漲跌</h2><p class=note>紅色往上是漲，綠色往下是跌。大盤的長條越長，漲跌越多。</p><ul class=week>{week}</ul>"
              f"<div class=folds>{old}</div></section>")
     if recap:
         dl = ""

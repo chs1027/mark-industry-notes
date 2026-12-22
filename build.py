@@ -489,7 +489,7 @@ def home(d, info):
         tiles += (f'<li class="mk {ARROW[ar][0]}" style="--i:{i}"><strong>{soft(a)}</strong><span class=ar aria-label="{ARROW[ar][1]}">'
                   f'{ar if v is None else f"{v:+.2f}%" if i == 0 else f"{v:+.1f}%"}</span><p>{esc(t)}</p></li>')
     more = "".join(f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in e["more"])
-    head = (f"<div class=top><h1>{esc(e['head'] or '今天盤前')}</h1><p>{md(e['date'])} 盤前整理，箭頭是前一個交易日的表現。</p></div>")
+    head = (f"<div class=top><h1>{esc(e['head'] or '今天盤前')}</h1><p>{md(e['date'])} 盤前整理，漲跌是前一個交易日的。</p></div>")
     body = f"<ul class=market>{tiles}</ul><div class=today>{more}<p class=note>{e['src']}</p></div>"
     # 這幾天：全部用收盤價算，大盤一個比例尺，四個產業共用一個
     week, names = "", [a for a, _, _ in e["lines"] if any(a in x["pct"] for x in real_days)]

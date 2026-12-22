@@ -199,7 +199,7 @@ def groups_page(d, hist):
     how = "".join(f"<p><b>{label}</b>：{esc(t)}</p>" for _, label, t in TIERS)
     how += "".join(f"<h3>{esc(t)}</h3>" if k == "h3" else f"<p>{esc(t)}</p>" for k, t in d["rules"])
     body = (board + "<p class=note>依題材熱度和位階分類，不是漲幅排名，也不是投資建議。</p>" + movers(d, hist) +
-            f"<div class=folds><details><summary>📌 本週重點與盤勢</summary>{pts}{bg}</details>"
+            f"<div class=folds><details><summary>📌 本週重點與盤勢</summary><p><b>一句話</b>：{esc(d['headline'])}</p>{pts}{bg}</details>"
             f"<details><summary>📏 怎麼分強弱</summary>{how}</details></div>")
     page("groups/", "族群強弱", d["headline"], body, top("這週誰強誰弱", f"資料到 {md(d['date'])} 收盤。點一格看原因。"),
          d["sources"], f"資料日期 {d['date'].replace('-', '/')}。")

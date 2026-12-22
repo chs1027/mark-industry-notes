@@ -1,0 +1,14 @@
+{
+ "daily":    {"must": "盤前",     "pub": "2PACX-1vS4ZauunE89wGi6psL_vFXMc4b_ZROukcOW9QmTz5SMhcRI0We5ASOgKeLuzbKc7BpyLS5bsXtlTlmM"},
+ "groups":   {"must": "族群追蹤表", "pub": "2PACX-1vSiewRwIKVfTW1uNAx_mUVn57uyHRZo0PZQb6gsosBwTpmck1PNvpLFal7D7-AEeXW_7DFQNbzl9GdX"},
+ "semi":     {"must": "關鍵數字",  "pub": "2PACX-1vQi0drLxVy0ynvE0RsQRGKJZOPX7ORogLreJpv-3_Q75WnqBhGLfmMx5o_dY4YDBKWffnkOtu3pUtns"},
+ "memory":   {"must": "關鍵數字",  "pub": "2PACX-1vTfPEMDxB11RP2hKWYeOlzjiUH_HTHmSJY9yeDHryKDkWzP126P6sIWgfKQgz53jzy3UMJ9k7BhiAOM"},
+ "pcb":      {"must": "關鍵數字",  "pub": "2PACX-1vS98c91YRP2mE95hJXwNwWrnPIaf-hR0leSTJ-ZDoR4L5Ic9M1_AJjLjPiQIPOMS2Mgx2FFsD24A5ws"},
+ "sox":      {"must": "關鍵數字",  "pub": "2PACX-1vQYZ3PQ_Ryz3qc7qH0Wa7P51p1Zx3LqWNn8gnze-fakWnm9qH3tD-Q_Y6Vw-p_Q1eQ4I_dSSPXoTi7K"},
+ "server":   {"must": "關鍵數字",  "pub": "2PACX-1vSfFs0hR6sdLq9CvDYRmnX1qlKfa-ddE70XYnOXZfB3KZSlLsnx9DReICUMwYdlV1woJ6fxH1ooV_55"},
+ "cooling":  {"must": "關鍵數字",  "pub": "2PACX-1vSl9fk81PDWZxxvlCWjRsG_Ro9azQYzdvLLcH1vgHhfEWFWo992d2iRJPl4T42fMWWIRj812lS9UrK1"},
+ "power":    {"must": "關鍵數字",  "pub": "2PACX-1vR2JkALQCQYuxi1JwY-1_xyZxmCQCWvbMLoMwVxQtJQphpdDbpERjM7d_HWwrzDjAUDV75BYK7fa4qP"},
+ "optical":  {"must": "關鍵數字",  "pub": "2PACX-1vQpVrvE7MZqQESGtmMb1FrkQdwQVmoFfG_ePXopm22wQezY9jJFIkTMkbpHkgpkdd_DNPJdynjaWyj4"},
+ "glossary": {"must": "CoWoS",   "pub": "2PACX-1vSLhdKj7fdnBfOH80rE-DtogJHDTFsJmfJ8ULKsZzTYBr1-uaBvigBNy_0e3bePPnLNHwuiTPn36B2r"},
+ "calendar": {"must": "最後更新",  "pub": "2PACX-1vRc8L2LFN8J0Bn9iGGESzqdM844Z-lB4RUXp6jFWeR5Qg95qKTNvc8E2V0V0Ji-3dSqXqR16Ey1iKna"}
+}

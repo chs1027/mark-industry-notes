@@ -1,41 +1,25 @@
-"""測試 GitHub 抓不抓得到官方歷史資料。每次請求間隔 4 秒，避免造成對方負擔。"""
-import json, time, urllib.request, pathlib
-UA = {"User-Agent": "Mozilla/5.0 (mark-industry-notes; study project)", "Accept": "application/json"}
-T, P = "https://www.twse.com.tw/rwd/zh/", "https://www.tpex.org.tw/www/zh-tw/"
-urls = {}
-for d in ("20250618", "20240103"):
-    q = f"{d[:4]}%2F{d[4:6]}%2F{d[6:]}"
-    urls[f"otc_EW_{d}"] = f"{P}afterTrading/otc?date={q}&type=EW&response=json"
-    urls[f"otc_AL_{d}"] = f"{P}afterTrading/otc?date={q}&type=AL&response=json"
-    urls[f"twse_price_{d}"] = f"{T}afterTrading/MI_INDEX?date={d}&type=ALLBUT0999&response=json"
-    urls[f"twse_inst_{d}"] = f"{T}fund/T86?date={d}&selectType=ALLBUT0999&response=json"
-    urls[f"tpex_inst_{d}"] = f"{P}insti/dailyTrade?type=Daily&sect=EW&date={q}&response=json"
-urls["otc_stock_3081_202401"] = f"{P}afterTrading/tradingStock?code=3081&date=2024%2F01%2F01&response=json"
-urls["taiex_202401"] = f"{T}TAIEX/MI_5MINS_HIST?date=20240101&response=json"
-urls["tpex_index_202401"] = f"{P}indexInfo/inx?date=2024%2F01%2F01&response=json"
-
-
-def shape(j):
-    if isinstance(j, list):
-        return {"rows": len(j), "sample": j[0] if j else None}
-    out = {k: j.get(k) for k in ("stat", "date", "title") if k in j}
-    tb = j.get("tables") or [j]
-    out["tables"] = [{"title": t.get("title"), "date": t.get("date"), "fields": t.get("fields"), "rows": len(t.get("data") or []),
-                      "sample": (t.get("data") or [None])[0]} for t in tb if t and t.get("data")]
-    return out
-
-
+import json, time, urllib.request, pathlib, re
+UA = {"User-Agent": "Mozilla/5.0 (mark-industry-notes; study project)"}
+P = "https://www.tpex.org.tw/www/zh-tw/"
+urls = {"rev_now_sii": "https://openapi.twse.com.tw/v1/opendata/t187ap05_L", "rev_now_otc": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O",
+        "inst_otc_openapi": "https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading",
+        "inst_otc_web": P + "insti/dailyTrade?type=Daily&sect=EW&date=2026%2F12%2F22&response=json",
+        "inst_sii": "https://www.twse.com.tw/rwd/zh/fund/T86?date=20261222&selectType=ALLBUT0999&response=json"}
+for h in ("mopsov.twse.com.tw", "mops.twse.com.tw"):
+    for k in ("sii", "otc"):
+        urls[f"hist_{h.split('.')[0]}_{k}_114_12"] = f"https://{h}/nas/t21/{k}/t21sc03_114_12_0.html"
 res = {}
 for k, u in urls.items():
     t0 = time.time()
     try:
-        with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=120) as r:
-            b = r.read(); res[k] = {"http": r.status, "bytes": len(b)}
-            try: res[k] |= shape(json.loads(b))
-            except ValueError: res[k]["not_json"] = b[:200].decode("utf-8", "replace")
+        with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=100) as r:
+            b = r.read(); res[k] = {"http": r.status, "bytes": len(b), "type": r.headers.get("Content-Type")}
+        try:
+            j = json.loads(b); L = j if isinstance(j, list) else (j.get("tables") or [j])
+            res[k]["n"] = len(L); res[k]["sample"] = L[0] if isinstance(j, list) else {x: (L[0].get(x) if x != "data" else [r for r in L[0]["data"] if r[0] in ("2330", "3081")][:3]) for x in ("title", "date", "fields", "data") if x in L[0]}
+        except ValueError:
+            t = b.decode("big5", "replace"); i = t.find("2330" if "sii" in k else "3081"); res[k]["html"] = re.sub(r"\s+", " ", t[max(0, i - 200):i + 700])
     except Exception as e:
         res[k] = {"error": repr(e)[:200]}
-    res[k]["sec"] = round(time.time() - t0, 1)
-    print(k, json.dumps(res[k], ensure_ascii=False)[:300], flush=True)
-    time.sleep(4)
-pathlib.Path("backtest/probe.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), "utf-8")
+    res[k]["sec"] = round(time.time() - t0, 1); time.sleep(3)
+pathlib.Path("backtest/probe.json").write_text(json.dumps(res, ensure_ascii=False), "utf-8")

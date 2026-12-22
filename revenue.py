@@ -1,0 +1,76 @@
+"""從公開資訊觀測站抓月營收，存到 data/revenue.json。只留網站上有提到的公司，最近 26 個月。
+每家公司 {"name": 名稱, "m": {"2026-11": [當月營收（千元）, 年增率 %]}}"""
+import json, pathlib, re, time, urllib.request
+from datetime import datetime, timedelta, timezone
+
+ROOT = pathlib.Path(__file__).parent
+OUT, KEEP = ROOT / "data/revenue.json", 26
+ROW = re.compile(r"<td align=center>\s*(\d{4})\s*</td>\s*<td align=left>(.*?)</td>((?:\s*<td nowrap>.*?</td>){8})", re.S | re.I)
+
+
+def codes():
+    """網站上所有提到的台股代號"""
+    text = "".join(p.read_text("utf-8") for p in (ROOT / "data/docs").glob("*.html"))
+    out = set(re.findall(r"（(\d{4})(?:）|、|,)", re.sub(r"<[^>]+>", "", text)))
+    out |= {i[1] for s in json.loads((ROOT / "map.json").read_text("utf-8"))["steps"] for b in s["boxes"] for i in b["items"] if i[1]}
+    return out
+
+
+def month(ym):
+    y, m = map(int, ym.split("-"))
+    got = {}
+    for kind in ("sii", "otc"):
+        for part in (0, 1):  # 0 國內公司、1 外國公司（KY）
+            u = f"https://mopsov.twse.com.tw/nas/t21/{kind}/t21sc03_{y - 1911}_{m}_{part}.html"
+            for k in range(3):
+                try:
+                    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (mark-industry-notes; study project)"})
+                    t = urllib.request.urlopen(req, timeout=60).read().decode("big5", "replace")
+                    break
+                except urllib.error.HTTPError as e:
+                    if e.code == 404:
+                        t = ""; break
+                    time.sleep(5)
+                except Exception:
+                    time.sleep(5)
+            else:
+                raise RuntimeError(f"{u} 抓不到")
+            for c, name, rest in ROW.findall(t):
+                v = [re.sub(r"<[^>]+>|,|\s|&nbsp;", "", x) for x in re.findall(r"<td nowrap>(.*?)</td>", rest, re.S | re.I)]
+                try:
+                    got[c] = (re.sub(r"\s|<[^>]+>", "", name), int(v[0]), float(v[4]) if v[4] else None)
+                except ValueError:
+                    pass
+            time.sleep(3)
+    return got
+
+
+if __name__ == "__main__":
+    db = json.loads(OUT.read_text("utf-8")) if OUT.exists() else {"cos": {}}
+    now = datetime.now(timezone(timedelta(hours=8)))
+    y, m, months = now.year, now.month, []
+    while len(months) < KEEP:
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+        months.append(f"{y}-{m:02d}")
+    want = codes()
+    for i, ym in enumerate(months):
+        lack = [c for c in want if ym not in db["cos"].get(c, {}).get("m", {}) and c not in db.get("none", {}).get(ym, [])]
+        if not lack:
+            continue
+        try:
+            got = month(ym)
+        except Exception as e:
+            print(f"::warning::{ym} 月營收沒抓到：{e!r}"); continue
+        for c in want & set(got):
+            o = db["cos"].setdefault(c, {"name": got[c][0], "m": {}})
+            o["name"], o["m"][ym] = got[c][0], list(got[c][1:])
+        miss = sorted(want - set(got))
+        if i or now.day > 15:  # 過了公布期限還沒有的，就是沒有（例如還沒上市），不用一直抓
+            db.setdefault("none", {})[ym] = miss
+        print(ym, "公司", len(want & set(got)), "沒有", miss)
+    for o in db["cos"].values():
+        o["m"] = {k: o["m"][k] for k in sorted(o["m"])[-KEEP:]}
+    db["none"] = {k: v for k, v in db.get("none", {}).items() if k in months}
+    OUT.write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")).replace('},"', '},\n"') + "\n", "utf-8")

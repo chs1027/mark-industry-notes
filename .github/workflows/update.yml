@@ -42,6 +42,10 @@ jobs:
         with:
           path: .cache/prices.json.gz
           key: prices-${{ github.run_id }}
+      - name: 抓月營收
+        id: revenue
+        continue-on-error: true
+        run: python revenue.py
       - run: python build.py
       - name: 有變動才存檔
         id: save
@@ -63,5 +67,6 @@ jobs:
       - name: 有東西沒抓到就通知
         run: |
           if [ "${{ steps.prices.outcome }}" = "failure" ]; then echo "股價沒更新，網站先用上次的強弱"; bad=1; fi
+          if [ "${{ steps.revenue.outcome }}" = "failure" ]; then echo "月營收沒更新"; bad=1; fi
           if [ -f data/failed.txt ]; then echo 文件沒抓到：; cat data/failed.txt; bad=1; fi
           exit ${bad:-0}

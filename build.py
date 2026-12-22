@@ -489,6 +489,40 @@ def arrow(v):
     return "↑" if v > 0 else "↓" if v < 0 else "→"
 
 
+def closing(name, now):
+    """收盤後首頁每一格的說明，全部由收盤價算"""
+    if name == "大盤":
+        c = now.get("close")
+        return f"加權指數收 {c[0]:,.2f} 點，{'漲' if c[1] >= 0 else '跌'} {abs(c[1]):,.2f} 點。" if c else ""
+    f = ROOT / "data/revenue.json"
+    cos = json.loads(f.read_text("utf-8"))["cos"] if f.exists() else {}
+    st = sorted(((v, cos.get(c, {}).get("name", c)) for c, v in now["stk"].get(name, {}).items()), reverse=True)
+    say = lambda x: f"{x[1]} {x[0]:+.1f}%" if x[0] else f"{x[1]}平盤"
+    return f"最好的是{say(st[0])}，最差的是{say(st[-1])}。" if len(st) > 1 else ""
+
+
+def code_pages():
+    """股票代號 → 有介紹這家公司的產業頁"""
+    out = {}
+    for k in INDUSTRY:
+        for title, els in load(k)[1]:
+            if "重點公司" in title:
+                for i, c in enumerate(re.findall(r"（(\d{4})）", " ".join(text(x) for x in els))):
+                    out.setdefault(c, []).append((i, k))
+    return out
+
+
+def tags(g, pages):
+    """族群旁邊的 ★ 代表股，點了到介紹它的產業頁"""
+    own = [k for k, v in INDUSTRY.items() if v[2] and v[2] in g["name"]]
+    out = ""
+    for n, c in re.findall(r"★\s*([^、★\d]+?)\s*(\d{4})", g["stocks"])[:2]:
+        ks = sorted(pages.get(c, []))  # 同一家公司出現在好幾頁時，先選這個族群的頁，再選排最前面的
+        k = next((x for _, x in ks if x in own), ks[0][1] if ks else own[0] if own else "")
+        out += f'<a class=tag href="{f"{{R}}industry/{k}/" if k else "{R}groups/#" + slug(g["name"])}">{esc(n)}</a>'
+    return out
+
+
 def home(d, info):
     sub, secs = load("daily")
     entries, recap, past = [], None, ""
@@ -511,7 +545,7 @@ def home(d, info):
                     x["src"] = inner(e)
                 elif m:
                     x["lines"].append((m[1], m[2], m[3]))
-                else:
+                elif "這週大事" not in t[:8]:  # 大事由程式從「重要日子」抓，不用文件寫的
                     x["more"].append(t.split("：", 1) if "：" in t else ["", t])
             m = re.search(r"(\d{1,2}/\d{1,2}) ?(?:早盤|收|盤)", x["lines"][0][2]) if x["lines"] else None
             x["trade"] = m[1] if m else md(x["date"])  # 箭頭說的是哪個交易日
@@ -521,14 +555,30 @@ def home(d, info):
     if not entries or len(entries[0]["lines"]) < 4 or not entries[0]["date"]:
         raise SystemExit("每日產業觀察格式和預期不同，停止更新")
     e = entries[0]
+    now = real_days[-1] if real_days else {}
+    closed = bool(now.get("stk")) and now["date"] >= e["date"] and "大盤" in now["pct"]  # 今天已經收盤，就不再顯示早上寫的前一天
+    show = now["pct"] if closed else e["pct"]
     tiles = ""
     for i, (a, ar, t) in enumerate(e["lines"]):
-        v = e["pct"].get(a)
+        v = show.get(a)
+        if closed:
+            t = closing(a, now)
+            ar = arrow(v) if v is not None else "→"
         tiles += (f'<li class="mk {ARROW[ar][0]}" style="--i:{i}"><strong>{soft(a)}</strong><span class=ar aria-label="{ARROW[ar][1]}">'
                   f'{ar if v is None else f"{v:+.2f}%" if i == 0 else f"{v:+.1f}%"}</span><p>{esc(t)}</p></li>')
     more = "".join(f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in e["more"])
-    head = (f"<div class=top><h1>{esc(e['head'] or '今天盤前')}</h1><p>{md(e['date'])} 盤前整理，漲跌是前一個交易日的。</p></div>")
-    body = f"<ul class=market>{tiles}</ul><div class=today>{more}<p class=note>{e['src']}</p></div>"
+    ev = [(ds, a, b) for a, b, ds in calendar_events()[2] if ds]
+    week7 = '<p id=week7 hidden><b>📅 7 天內的大事</b>：<span></span></p>'
+    if closed:
+        v = show["大盤"]
+        title = f"台股 {md(now['date'])} {'收漲' if v > 0 else '收跌' if v < 0 else '收平盤'}{f' {abs(v):.2f}%' if v else ''}"
+        head = (f"<div class=top><h1>{title}</h1>"
+                f"<p><b class=badge>{md(now['date'])} 收盤</b>證交所、櫃買中心收盤價</p></div>")
+        body = f"<ul class=market>{tiles}</ul><div class=today>{week7}</div>"
+    else:
+        title = e["head"] or "台股盤前整理"
+        head = (f"<div class=top><h1>{esc(title)}</h1><p><b class=badge>{md(e['date'])} 盤前</b>漲跌是 {e['trade']} 收盤的</p></div>")
+        body = f"<ul class=market>{tiles}</ul><div class=today>{week7}{more}<p class=note>{e['src']}</p></div>"
     # 這幾天：全部用收盤價算，大盤一個比例尺，四個產業共用一個
     week, names = "", [a for a, _, _ in e["lines"] if any(a in x["pct"] for x in real_days)]
     top_of = lambda ns: max([abs(x["pct"][a]) for x in real_days for a in ns if a in x["pct"]] or [1]) or 1
@@ -547,12 +597,13 @@ def home(d, info):
     old = "".join(f"<details><summary>{md(x['date'])} 盤前　{esc(x['head'] or '大盤 ' + x['lines'][0][1])}</summary>" + "".join(
         f"<p><b>{esc(a)} {ar}</b>：{esc(t)}</p>" for a, ar, t in x["lines"]) + "".join(
         f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in x["more"]) + (f"<p class=note>{x['src']}</p>" if x["src"] else "") + "</details>"
-        for x in entries[1:])
+        for x in entries[0 if closed else 1:])
     # 族群
-    names_t = {k: [(g["name"], g["st"]["ex"]) for g in d["order"][k]] for k, _, _ in TIERS}
+    pages = code_pages()
     strip = "".join(f'<li class="card {k}"><b>{label}</b>' + ("".join(
-        f'<a href="{{R}}groups/#{slug(n)}">{soft(n)}<small>{"+" if ex > 0 else "−" if ex < 0 else ""}{abs(ex):.1f}%</small></a>' for n, ex in names_t[k]) or "<i>這次沒有</i>") + "</li>" for k, label, _ in TIERS)
-    body += (f"<section class=block><h2>🔥 族群強弱</h2><p class=note>{md(d['st']['since'])}～{md(d['st']['date'])} 代表股的中位數比大盤多或少幾 %，每天收盤後更新。</p><ul class=strip>{strip}</ul></section>"
+        f'<span class=grp><a href="{{R}}groups/#{slug(g["name"])}">{soft(g["name"])}<small>{"+" if g["st"]["ex"] > 0 else "−" if g["st"]["ex"] < 0 else ""}{abs(g["st"]["ex"]):.1f}%</small></a>{tags(g, pages)}</span>'
+        for g in d["order"][k]) or "<i>這次沒有</i>") + "</li>" for k, label, _ in TIERS)
+    body += (f"<section class=block><h2>🔥 族群強弱</h2><p class=note>{md(d['st']['since'])}～{md(d['st']['date'])} 代表股的中位數比大盤多或少幾 %，每天收盤後更新。後面的公司是代表股，點了看介紹。</p><ul class=strip>{strip}</ul></section>"
              f"<section class=block><h2>📈 這幾天的漲跌</h2><p class=note>紅色往上是漲，綠色往下是跌，長條越長漲跌越多。大盤是加權指數，產業是代表股的平均。</p><ul class=week>{week}</ul>"
              f"<div class=folds>{old}</div></section>")
     if recap:
@@ -568,11 +619,10 @@ def home(d, info):
         body += f'<section class=block><h2>{esc(recap[0])}</h2><ul class="cells num recap">{dl}</ul>{rs}</section>'
     if past:
         body += f"<div class=folds><details><summary>🗂️ 過去的週回顧</summary>{past}</details></div>"
-    ev = [(ds, a, b) for a, b, ds in calendar_events()[2] if ds]
     data = json.dumps([[x, a, b] for ds, a, b in ev for x in ds], ensure_ascii=False).replace("<", "\\u003c")
     body += (f'<section class=block id=soon hidden><h2>📅 接下來的日子</h2><ul class=dates></ul><p class=more><a href="{{R}}calendar/">看全部日子</a></p>'
              f"<script type=application/json>{data}</script></section>")
-    page("", "Mark 的產業觀察", e["head"] or "台股產業學習筆記", body, head, "", "最後更新 " + day(sub).replace("-", "/") + "。")
+    page("", "Mark 的產業觀察", title, body, head, "", "最後更新 " + day(sub).replace("-", "/") + "。")
 
 
 LAYOUT = (ROOT / "layout.html").read_text("utf-8")

@@ -217,6 +217,10 @@ def daily(db, n=5):
             if v:
                 row[name] = round(sum(v) / len(v) * 100, 1)
         out.append({"date": days[k], "pct": row})
+    if a and b:  # 最後一天多存收盤點數和每檔漲跌，給收盤後的首頁用
+        out[-1]["close"] = [round(b, 2), round(b - a, 2)]
+    out[-1]["stk"] = {name: {c: round(rt[c][-1] * 100, 1) for c in codes.split() if c in db["days"][days[-1]] and len(rt.get(c, [])) >= n and abs(rt[c][-1]) <= .11}
+                      for name, codes in SECTORS.items()}
     return out
 
 

@@ -6,7 +6,7 @@
 
 | 頁面 | 內容 | 更新 |
 |---|---|---|
-| [首頁](https://chs1027.github.io/mark-industry-notes/) | 盤前重點、這幾天的漲跌、本週回顧 | 平日早上 |
+| [首頁](https://chs1027.github.io/mark-industry-notes/) | 早上是盤前重點，收盤後換成當天漲跌；族群強弱、這幾天的漲跌、本週回顧 | 平日早上和收盤後 |
 | [族群強弱](https://chs1027.github.io/mark-industry-notes/groups/) | 最近 5 個交易日誰強誰弱，分成最強、偏強、普通、最弱 | 強弱每天收盤後自動算，文字每週五 |
 | [產業](https://chs1027.github.io/mark-industry-notes/industry/) | 18 個產業的數字、公司、動態和風險 | 每週六，營收走勢圖每月自動更新 |
 | [產業地圖](https://chs1027.github.io/mark-industry-notes/map/) | 一台 AI 伺服器從晶片到雲端的供應鏈 | 顏色跟著族群強弱變 |

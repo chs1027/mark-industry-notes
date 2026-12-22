@@ -74,6 +74,13 @@ if (soon) {
     soon.querySelector('ul').append(li);
   });
   soon.hidden = !list.length;
+  // 最上面的「7 天內的大事」也從同一份日子抓，兩邊不會不一樣
+  const w = document.getElementById('week7');
+  if (w && list.length) {
+    const near = list.filter(x => x.n < 7), txt = x => `${say(x.n)}（${x.when}）${x.what}`;
+    w.querySelector('span').textContent = near.length ? near.map(txt).join('；') : `沒有。下一個是 ${list[0].when} ${list[0].what}（${say(list[0].n)}）`;
+    w.hidden = false;
+  }
 }
 
 // 名詞小辭典：邊打邊找

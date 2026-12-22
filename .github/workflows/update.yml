@@ -63,7 +63,6 @@ jobs:
           git pull -q --rebase
           git push
       - uses: actions/upload-pages-artifact@v3
-        if: steps.save.outputs.changed == 'true' || github.event_name != 'schedule'
         with: { path: site }
       - name: 上線
         id: deploy
@@ -80,7 +79,6 @@ jobs:
         if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
         with: { artifact_name: github-pages-2 }
-        if: steps.save.outputs.changed == 'true' || github.event_name != 'schedule'
       - name: 有東西沒抓到就通知
         run: |
           if [ "${{ steps.prices.outcome }}" = "failure" ]; then echo "股價沒更新，網站先用上次的強弱"; bad=1; fi

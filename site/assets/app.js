@@ -1,7 +1,7 @@
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// 族群強弱：點一格展開原因
+// 產業熱度：點一格展開原因
 const tiles = $$('.tile');
 const panelOf = t => document.getElementById(t.getAttribute('aria-controls'));
 const nameOf = t => panelOf(t).querySelector('h3').textContent;

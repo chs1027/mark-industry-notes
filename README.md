@@ -6,10 +6,10 @@
 
 | 頁面 | 內容 | 更新 |
 |---|---|---|
-| [首頁](https://chs1027.github.io/mark-industry-notes/) | 早上是盤前重點，收盤後換成當天漲跌；族群強弱、這幾天的漲跌、本週回顧 | 平日早上和收盤後 |
-| [族群強弱](https://chs1027.github.io/mark-industry-notes/groups/) | 現在誰強誰弱，看 5 天和 20 天，並扣掉每個族群平常的波動 | 強弱每天收盤後自動算，文字每週五 |
+| [首頁](https://chs1027.github.io/mark-industry-notes/) | 早上是盤前重點，收盤後換成當天漲跌；產業熱度、這幾天的漲跌、本週回顧 | 平日早上和收盤後 |
+| [產業熱度](https://chs1027.github.io/mark-industry-notes/groups/) | 現在哪個產業最熱，看 5 天和 20 天，並扣掉每個族群平常的波動 | 熱度每天收盤後自動算，文字每週五 |
 | [產業](https://chs1027.github.io/mark-industry-notes/industry/) | 18 個產業的數字、公司、動態和風險 | 每週六，營收走勢圖每月自動更新 |
-| [產業地圖](https://chs1027.github.io/mark-industry-notes/map/) | 一台 AI 伺服器從晶片到雲端的供應鏈 | 顏色跟著族群強弱變 |
+| [產業地圖](https://chs1027.github.io/mark-industry-notes/map/) | 一台 AI 伺服器從晶片到雲端的供應鏈 | 顏色跟著產業熱度變 |
 | [晶片課](https://chs1027.github.io/mark-industry-notes/chips/) | 晶片製造 16 堂課（PDF） | 不定期 |
 | [交易課](https://chs1027.github.io/mark-industry-notes/trade/) | 台股波段交易入門 12 堂課（PDF） | 不定期 |
 | [重要日子](https://chs1027.github.io/mark-industry-notes/calendar/) | 法說會、利率會議、休市日 | 每週六 |
@@ -22,7 +22,7 @@
 | 時間 | 更新什麼 |
 |---|---|
 | 平日 08:19、08:47 | 盤前重點 |
-| 平日 15:33、每天 17:37 | 收盤價、強弱、這幾天的漲跌 |
+| 平日 15:33、每天 17:37 | 收盤價、產業熱度、這幾天的漲跌 |
 | 週五 18:37 | 族群文字 |
 | 週末 11:07、13:09 | 產業頁、本週回顧 |
 
@@ -36,7 +36,7 @@
 |---|---|
 | `pages.json` | 要抓哪些 Google 文件 |
 | `fetch.py` | 抓文件，存到 `data/docs/` |
-| `prices.py` | 抓證交所和櫃買中心的收盤價、法人買賣超、本益比，算族群強弱和位階（門檻在檔案最上面） |
+| `prices.py` | 抓證交所和櫃買中心的收盤價、法人買賣超、本益比，算產業熱度和位階（門檻在檔案最上面） |
 | `revenue.py` | 抓公開資訊觀測站的月營收，存到 `data/revenue.json` |
 | `check.py` | 用官方資料核對產業頁寫的公司名稱、代號和營收，結果在 `data/check.json` |
 | `build.py` | 用抓到的內容產生所有頁面 |
@@ -44,10 +44,10 @@
 | `map.json` | 產業地圖的內容（直接改這裡） |
 | `site/chips/pdf/`、`site/trade/pdf/` | 兩門課的 PDF（單課和完整版） |
 | `site/assets/` | 顏色、版面（style.css）和互動（app.js） |
-| `data/history/` | 每週的族群熱度紀錄 |
-| `data/strength/` | 每天的族群強弱紀錄 |
+| `data/history/` | 每週的關注度紀錄 |
+| `data/strength/` | 每天的產業熱度紀錄 |
 | `backtest/` | 第一次回測：測試結果和計畫 |
-| `backtest/v2/` | 6 套強弱規則的比較，網站現在用的規則、公式和程式都在 [報告](backtest/v2/REPORT.md) |
+| `backtest/v2/` | 6 套熱度規則的比較，網站現在用的規則、公式和程式都在 [報告](backtest/v2/REPORT.md) |
 | `archive/` | 舊版的 PDF 和橫幅圖 |
 | `tests/` | 檢查電腦版、手機版和連結 |
 

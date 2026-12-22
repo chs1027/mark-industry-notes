@@ -20,10 +20,10 @@ THEME = ("robot", "security", "leo", "drone")  # 不在 AI 伺服器供應鏈上
 OLD = {"族群追蹤": "groups/", "半導體": "industry/semi/", "記憶體": "industry/memory/", "abf載板與pcb": "industry/pcb/",
        "費半": "industry/sox/", "ai伺服器": "industry/server/", "ai伺服器/散熱": "industry/cooling/", "ai伺服器/電源": "industry/power/",
        "ai伺服器/光通訊": "industry/optical/", "產業地圖": "map/", "參考資料/名詞小辭典": "glossary/", "參考資料/重要日子": "calendar/", "參考資料": "chips/", "": ""}
-NAV = [("", "首頁"), ("groups/", "強弱"), ("industry/", "產業"), ("chips/", "課程"), ("calendar/", "工具")]
+NAV = [("", "首頁"), ("groups/", "熱度"), ("industry/", "產業"), ("chips/", "課程"), ("calendar/", "工具")]
 TABS = {"industry/": [("industry/", "產業列表"), ("map/", "產業地圖")], "chips/": [("chips/", "晶片課"), ("trade/", "交易課")],
         "calendar/": [("calendar/", "重要日子"), ("glossary/", "名詞")]}  # 選單點進去後，同一組的頁面
-TIERS = [("a", "目前最強", "分數 0.45 以上，而且 5 天、20 天都贏"), ("b", "偏強", "分數 0.10～0.45，而且 5 天、20 天都贏"), ("c", "普通", "分數在中間，或 5 天和 20 天一贏一輸"), ("d", "目前最弱", "分數低於 −0.35，而且 5 天、20 天都輸")]
+TIERS = [("a", "目前最熱", "分數 0.45 以上，而且 5 天、20 天都贏"), ("b", "偏熱", "分數 0.10～0.45，而且 5 天、20 天都贏"), ("c", "普通", "分數在中間，或 5 天和 20 天一贏一輸"), ("d", "目前最冷", "分數低於 −0.35，而且 5 天、20 天都輸")]
 REPORT = "https://github.com/chs1027/mark-industry-notes/blob/main/backtest/v2/REPORT.md"
 STAGE_HOW = [("上漲中", "站上 20 日和 60 日均線"), ("漲多", "站上兩條均線，而且比 60 日均線高 20% 以上"), ("反彈中", "站上 20 日均線，但還在 60 日均線下面"),
              ("回檔中", "跌破 20 日均線，但還在 60 日均線上面"), ("下跌中", "兩條均線都在上面壓著")]
@@ -102,7 +102,7 @@ def links(els):
     return "".join(f"<li>{inner(e)}</li>" for e in els if e.find("a"))
 
 
-# ---------- 族群強弱 ----------
+# ---------- 產業熱度（價格算出來的）；文件裡的「熱度 🔥」是多少人在關注，網站上叫「關注度」 ----------
 def read_groups():
     sub, secs = load("groups")
     d = dict(date=day(sub), groups=[], watch=[], cards=[], bg=[], rules=[], sources="", headline="")
@@ -185,7 +185,7 @@ def measure(st, base):
     more = lambda v: f"{'多漲' if v >= 0 else '少漲'} <b>{abs(v):.1f}%</b>"
     n = len(st["stocks"])
     return (f"<p class=nums>跟一般股票比，5 天{more(st['ex'])}，20 天{more(st.get('ex20', 0))}，{n} 檔有 {st.get('win', 0)} 檔贏。"
-            f"<span class=pos><b>公平分數 {st.get('score', 0):+.2f}</b>：扣掉它平常的波動之後，還贏多少。</span>"
+            f"<span class=pos><b>熱度分數 {st.get('score', 0):+.2f}</b>：扣掉它平常的波動之後，還贏多少。</span>"
             f"<span class=pos><b>{st['stage']}</b>：代表股{side(st['d20'], 20)}、{side(st['d60'], 60)}。</span></p>")
 
 
@@ -204,11 +204,11 @@ def movers(d, hist):
         bars = "".join(f'<i class="{"now" if k == len(vals) - 1 else ""}" style="--v:{v or 0};--k:{k}"><b>{md(hist[k][0])}</b></i>'
                        for k, v in enumerate(vals))
         cards += (f'<li class={cls}><div><strong>{soft(n)}</strong><span>{label}</span></div>'
-                  f'<p class=bars role=img aria-label="熱度：{"、".join(f"{md(k)} {h.get(n) or "無資料"}" for k, h in hist)}">{bars}</p></li>')
+                  f'<p class=bars role=img aria-label="關注度：{"、".join(f"{md(k)} {h.get(n) or "無資料"}" for k, h in hist)}">{bars}</p></li>')
     tail = f'<p class=same><b>沒變的：</b>{"、".join(map(esc, same))}</p>' if same else ""
-    body = f"<ul class=movers>{cards}</ul>" if cards else "<p>這次每個族群的熱度都跟上次一樣。</p>"
-    return (f'<section class=block data-seen><h2>🌡️ 誰變熱，誰變冷</h2><p class=note>{md(hist[-1][0])} 跟 {md(hist[-2][0])} 比。'
-            f"熱度是多少人在關注，不是漲跌。長條越高越熱，最高 3 級。</p>{body}{tail}</section>")
+    body = f"<ul class=movers>{cards}</ul>" if cards else "<p>這次每個產業的關注度都跟上次一樣。</p>"
+    return (f'<section class=block data-seen><h2>👀 誰的關注度變了</h2><p class=note>{md(hist[-1][0])} 跟 {md(hist[-2][0])} 比。'
+            f"關注度是新聞和市場討論得多不多，不是漲跌。長條越高越多人關注，最高 3 級。</p>{body}{tail}</section>")
 
 
 def lots(v):
@@ -230,12 +230,12 @@ def groups_page(d, hist):
     prev, st = (hist[-2][1] if len(hist) > 1 else {}), d["st"]
     def panel(g):
         p = prev.get(g["name"])
-        mv = "新加入" if p is None else "比上次熱" if g["heat"] > p else "比上次冷" if g["heat"] < p else "跟上次一樣"
+        mv = "新加入" if p is None else "比上次高" if g["heat"] > p else "比上次低" if g["heat"] < p else "跟上次一樣"
         view = f'<div class=view><h4>Mark 的看法</h4><p>{esc(g["view"])}</p></div>' if g["view"] else ""
         url = g["url"] or next((f"{{R}}industry/{k}/" for k, v in INDUSTRY.items() if v[2] and v[2] in g["name"]), "")
         more = f'<p class=more><a href="{esc(url)}">看這個產業的詳細頁</a></p>' if url else ""
         return ((measure(g["st"], st["base"]) if g["st"] else "") + f'<ul class=stk>{stocks(g["stocks"], g["st"])}</ul>{view}<dl>'
-                f'<div><dt>為什麼受關注 {"🔥" * g["heat"]}</dt><dd>{esc(g["why"])}（熱度{mv}）</dd></div>'
+                f'<div><dt>為什麼受關注 {"👀" * g["heat"]}</dt><dd>{esc(g["why"])}（關注度{mv}）</dd></div>'
                 f'<div><dt>法人動向</dt>{flow(g, st)}</div><div><dt>風險</dt><dd>{esc(g["risk"])}</dd></div>'
                 f'<div><dt>觀察重點</dt><dd>{esc(g["watch"])}</dd></div></dl><p class=note>文字整理到 {md(d["date"])}。</p>{more}')
     items = {k: [(g["name"], f'{versus(g["st"])}<br>{g["st"]["stage"]}', panel(g)) for g in d["order"][k]] for k, _, _ in TIERS}
@@ -244,7 +244,7 @@ def groups_page(d, hist):
         if s_:
             codes, _, why = w[2].partition("；")
             items[s_["tier"]].append((w[0], f'{versus(s_)}<br>觀察名單', measure(s_, st["base"]) +
-                                      f"<ul class=stk>{stocks(codes, s_)}</ul><p>{esc(why)}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>"))
+                                      f"<ul class=stk>{stocks(codes, s_)}</ul><p>{esc(why.replace("熱度", "關注度").replace("🔥", "👀"))}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>"))
     late = [(g["name"], "還沒算出來", panel(g)) for g in d["groups"] if not g["st"]]
     board, n = "", 0
     for k, label in [(k, v) for k, v, _ in TIERS] + ([("d", "還沒算")] if late else []):
@@ -256,9 +256,10 @@ def groups_page(d, hist):
             n += 1
         board += (f'<section class="tier {k}" aria-label="{label}"><h2>{label}</h2><div class=tiles>{tiles or "<p class=none>這次沒有</p>"}</div>'
                   f"<div class=panels>{panels}</div></section>")
-    pts = "".join(f"<p><b>{esc(a)}</b>：{esc(b)}</p>" for a, b in d["cards"])
+    word = lambda t: t.replace("❄️ 降溫最多", "❄️ 關注降最多").replace("🔥 最熱", "👀 最多人關注").replace("🔥", "👀").replace("降溫", "關注度下降")
+    pts = "".join(f"<p><b>{esc(word(a))}</b>：{esc(word(b))}</p>" for a, b in d["cards"])
     bg = "".join(f"<p>{esc(s.strip())}。</p>" for p in d["bg"] for s in p.rstrip("。").split("。") if s.strip())
-    how = ("<h3>強弱怎麼算</h3>"
+    how = ("<h3>產業熱度怎麼算</h3>"
            "<p><b>第一步，贏多少</b>：代表股的漲幅，減掉一般股票的漲幅。平常就跟大盤連動大的股票，要多減一點。5 天和 20 天各算一次。</p>"
            "<p><b>第二步，扣掉波動</b>：除以這檔股票平常的波動。平常一天跳 4% 的股票，漲 5% 不稀奇；平常一天只動 1% 的，漲 5% 就很強。這樣比才公平。</p>"
            "<p><b>第三步，合起來</b>：5 天和 20 天各佔一半，取代表股排在中間那檔，再取最近 3 天平均，避免一天就翻來翻去。</p>" +
@@ -267,14 +268,15 @@ def groups_page(d, hist):
            f'<p>這套規則是用 2021 到 2026 年的資料，從 6 套裡比出來的。<a href="{REPORT}">看規則、公式和回測結果</a></p>'
            "<h3>位階</h3><p>看代表股離均線多遠。</p>" + "".join(f"<p><b>{a}</b>：{b}</p>" for a, b in STAGE_HOW))
     keep = True
-    for k, t in d["rules"]:  # 文件裡只拿熱度的說明
+    for k, t in d["rules"]:  # 文件裡只拿「熱度 🔥」的說明，網站上叫關注度
         keep = "熱度" in t if k == "h3" else keep
+        t = t.replace("熱度", "關注度").replace("🔥", "👀")
         how += (f"<h3>{esc(t)}</h3>" if k == "h3" else f"<p>{esc(t)}</p>") if keep else ""
-    body = (board + f'<p class=note>這是現在的強弱，<a href="{REPORT}">看規則和回測結果</a>。不是投資建議。</p>' + movers(d, hist) +
+    body = (board + f'<p class=note>這是現在的熱度，<a href="{REPORT}">看規則和回測結果</a>。不是投資建議。</p>' + movers(d, hist) +
             f"<div class=folds><details><summary>📌 {md(d['date'])} 的重點與盤勢</summary><p><b>一句話</b>：{esc(d['headline'])}</p>{pts}{bg}</details>"
-            f"<details><summary>📏 怎麼分強弱</summary>{how}</details></div>")
-    page("groups/", "族群強弱", "、".join(g["name"] for g in d["order"]["a"] + d["order"]["b"]) + " 目前比一般股票強。點一格看原因。", body,
-         top("現在誰強誰弱", f"{md(st['date'])} 收盤。數字是比一般股票多漲或少漲幾 %，點一格看原因。"),
+            f"<details><summary>📏 產業熱度怎麼算</summary>{how}</details></div>")
+    page("groups/", "產業熱度", "、".join(g["name"] for g in d["order"]["a"] + d["order"]["b"]) + " 目前比一般股票熱。點一格看原因。", body,
+         top("現在哪個產業最熱", f"{md(st['date'])} 收盤。數字是比一般股票多漲或少漲幾 %，點一格看原因。"),
          d["sources"], f"股價到 {st['date'].replace('-', '/')} 收盤，來源是證交所和櫃買中心。")
 
 
@@ -388,7 +390,7 @@ def industry_page(k, d):
     if not nums or not intro:
         raise SystemExit(f"{name} 的文件缺少必要段落，停止更新")
     t = tier_of(d, key)
-    badge = (f'<a class="badge {t[1]}" href="{{R}}groups/#{slug(t[0])}">族群強弱：<b>{t[2]}</b></a>') if t else ""
+    badge = (f'<a class="badge {t[1]}" href="{{R}}groups/#{slug(t[0])}">產業熱度：<b>{t[2]}</b></a>') if t else ""
     page(f"industry/{k}/", name, re.sub("<[^>]+>", "", intro)[:90], nums + revenue_block(codes) + body,
          ("" if k in THEME else chain(k)) + f"<div class=top><h1>{esc(name)}</h1>{badge}</div>{intro}", src, "最後更新 " + day(sub).replace("-", "/") + "。")
     return re.sub("<[^>]+>", "", intro), first
@@ -424,7 +426,7 @@ def map_page(d):
     key = "".join(f'<span class="card {k}">{v}</span>' for k, v, _ in TIERS)
     body += "<p class=note>數字是台股代號，每格只列代表公司，不是全部；同一家公司可能出現在不只一格。</p>"
     page("map/", "AI 供應鏈產業地圖", "一台 AI 伺服器從晶片到雲端，台灣公司在哪些環節，現在哪一段最熱。", body,
-         top("AI 供應鏈產業地圖", "顏色是目前的族群強弱，有顏色的點進去看強弱原因，其他的看產業頁。") + f"<p class=legend>{key}<span class=card>沒有追蹤</span></p>")
+         top("AI 供應鏈產業地圖", "顏色是目前的產業熱度，有顏色的點進去看原因，其他的看產業頁。") + f"<p class=legend>{key}<span class=card>沒有追蹤</span></p>")
 
 
 # ---------- 重要日子、名詞 ----------
@@ -647,7 +649,7 @@ def home(d, info):
     strip = "".join(f'<li class="card {k}"><b>{label}</b><div>' + ("".join(
         f'<span class=grp><a href="{{R}}groups/#{slug(g["name"])}">{soft(g["name"])}<small>{sign(g["st"]["ex"])}</small></a>{tags(g, pages)}</span>'
         for g in d["all"][k]) or "<i>這次沒有</i>") + "</div></li>" for k, label, _ in TIERS)
-    body += (f"<section class=block><h2>🔥 族群強弱</h2><p class=note>{md(d['st']['date'])} 收盤。數字是最近 5 天比一般股票多漲或少漲幾 %，分級另外看 20 天和平常的波動。</p><ul class=strip>{strip}</ul></section>"
+    body += (f"<section class=block><h2>🔥 產業熱度</h2><p class=note>{md(d['st']['date'])} 收盤。數字是最近 5 天比一般股票多漲或少漲幾 %，分級另外看 20 天和平常的波動。</p><ul class=strip>{strip}</ul></section>"
              f"<section class=block><h2>📈 這幾天的漲跌</h2><p class=note>紅色往上是漲，綠色往下是跌，長條越長漲跌越多。大盤是加權指數，產業是代表股的平均。</p><ul class=week>{week}</ul>"
              f"<div class=folds>{old}</div></section>")
     if recap:
@@ -658,6 +660,8 @@ def home(d, info):
             if t.startswith("來源"):
                 rs = f"<p class=note>{inner(x)}</p>"
             elif "：" in t and "族群追蹤" not in t[:8]:
+                if t.startswith("最強"):
+                    t = t.replace("最強", "最熱").replace("最弱", "最冷")
                 a, b = t.split("：", 1)
                 dl += f"<li><strong>{esc(a)}</strong><p>{numbers(esc(b))}</p></li>"
         body += f'<div class=folds><details class=wrap><summary>{esc(recap[0])}</summary><ul class="cells num recap">{dl}</ul>{rs}</details></div>'
@@ -696,7 +700,7 @@ if __name__ == "__main__":
     data = guard("族群追蹤表", ["groups"], read_groups)
     if not data:
         raise SystemExit("族群追蹤表新舊兩版都讀不到，停止更新")
-    guard("族群強弱頁", ["groups"], lambda: groups_page(data, history(data)))
+    guard("產業熱度頁", ["groups"], lambda: groups_page(data, history(data)))
     info = {k: guard(f"產業頁 {INDUSTRY[k][0]}", [k], lambda k=k: industry_page(k, data)) for k in INDUSTRY}
     info = {k: v for k, v in info.items() if v}
     guard("產業總覽", [], lambda: industry_index(info, data))

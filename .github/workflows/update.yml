@@ -1,7 +1,7 @@
 name: 更新網站
 on:
   schedule:
-    - cron: "23 */2 * * *"
+    - cron: "37 */2 * * *"
     - cron: "11 0 * * 1-5"
   push:
     branches: [main]
@@ -15,6 +15,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -24,6 +25,25 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install beautifulsoup4==4.12.3
       - run: python fetch.py
+      - name: 拿出上次存的股價
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/prices.json.gz
+          key: prices-${{ github.run_id }}
+          restore-keys: prices-
+      - name: 抓收盤價，算強弱
+        id: prices
+        continue-on-error: true
+        run: |
+          python prices.py || code=$?
+          if [ -f .cache/new ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
+          exit ${code:-0}
+      - name: 存起來下次用
+        if: steps.prices.outputs.new == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/prices.json.gz
+          key: prices-${{ github.run_id }}
       - run: python build.py
       - name: 有變動才存檔
         id: save
@@ -33,7 +53,7 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "更新族群追蹤資料"
+          git commit -m "更新網站資料"
           git push
       - uses: actions/upload-pages-artifact@v3
         if: steps.save.outputs.changed == 'true' || github.event_name != 'schedule'
@@ -41,5 +61,8 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: deploy
         if: steps.save.outputs.changed == 'true' || github.event_name != 'schedule'
-      - name: 有文件沒抓到就通知
-        run: "if [ -f data/failed.txt ]; then echo 沒抓到：; cat data/failed.txt; exit 1; fi"
+      - name: 有東西沒抓到就通知
+        run: |
+          if [ "${{ steps.prices.outcome }}" = "failure" ]; then echo "股價沒更新，網站先用上次的強弱"; bad=1; fi
+          if [ -f data/failed.txt ]; then echo 文件沒抓到：; cat data/failed.txt; bad=1; fi
+          exit ${bad:-0}

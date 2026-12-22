@@ -9,7 +9,6 @@ SITE = "https://chs1027.github.io/mark-industry-notes/"
 GA = "G-WC5Y2M69XX"
 esc = html.escape
 HEAD = ["族群", "為什麼熱", "代表股", "法人動向", "熱度", "位階", "風險", "觀察重點", "Mark 的看法"]
-STAGES = ("剛起漲", "漲多整理", "回檔中")
 # 代號: (頁面名稱, 供應鏈上的短名, 對應族群追蹤表的關鍵字)
 INDUSTRY = {"asic": ("IC 設計／ASIC", "IC 設計", None), "semi": ("半導體", "晶圓代工", None), "osat": ("先進封裝／測試", "封裝測試", None),
             "memory": ("記憶體", "記憶體", "記憶體"), "pcb": ("ABF 載板與 PCB", "載板／PCB", "載板"), "cooling": ("散熱", "散熱", "散熱"),
@@ -22,8 +21,9 @@ OLD = {"族群追蹤": "groups/", "半導體": "industry/semi/", "記憶體": "i
        "費半": "industry/sox/", "ai伺服器": "industry/server/", "ai伺服器/散熱": "industry/cooling/", "ai伺服器/電源": "industry/power/",
        "ai伺服器/光通訊": "industry/optical/", "產業地圖": "map/", "參考資料/名詞小辭典": "glossary/", "參考資料/重要日子": "calendar/", "參考資料": "chips/", "": ""}
 NAV = [("", "首頁"), ("groups/", "族群強弱"), ("industry/", "產業"), ("map/", "產業地圖"), ("chips/", "晶片課"), ("trade/", "交易課"), ("calendar/", "重要日子"), ("glossary/", "名詞")]
-TIERS = [("a", "最強", "🔥🔥🔥，而且剛起漲"), ("b", "偏強", "🔥🔥🔥 但回檔中或漲多整理；或 🔥🔥 而且剛起漲"),
-         ("c", "普通", "其他 🔥🔥"), ("d", "最弱", "只有 🔥，或已移到觀察名單")]
+TIERS = [("a", "最強", "贏大盤 8% 以上"), ("b", "偏強", "贏大盤 3%～8%"), ("c", "普通", "和大盤差不到 3%"), ("d", "最弱", "輸大盤 3% 以上")]
+STAGE_HOW = [("剛起漲", "站上 20 日均線，而且比 60 日均線高不到 20%"), ("漲多", "站上 20 日均線，而且比 60 日均線高 20% 以上"),
+             ("回檔中", "在 20 日均線下面，或從最近 20 天高點回落 15% 以上")]
 
 
 # ---------- 讀文件 ----------
@@ -122,12 +122,16 @@ def read_groups():
                 d["rules"].append((el.name, t))
         if "資料來源" in title:
             d["sources"] = links(els)
-    bad = [g["name"] or "?" for g in d["groups"] if not (g["name"] and 1 <= g["heat"] <= 3 and g["stage"] in STAGES)]
+    bad = [g["name"] or "?" for g in d["groups"] if not (g["name"] and 1 <= g["heat"] <= 3)]
     if not d["date"] or not d["headline"] or len(d["groups"]) < 4 or bad:
         raise SystemExit(f"族群追蹤表格式和預期不同，停止更新：date={d['date']!r} groups={len(d['groups'])} bad={bad}")
+    # 強弱和位階是 prices.py 用收盤價算的，不看文件裡寫的
+    f = max((ROOT / "data/strength").glob("*.json"))
+    d["st"] = json.loads(f.read_text("utf-8"))
     for g in d["groups"]:
-        up = g["stage"] == "剛起漲"
-        g["tier"] = {3: "a" if up else "b", 2: "b" if up else "c", 1: "d"}[g["heat"]]
+        g["st"] = d["st"]["groups"].get(g["name"])
+        g["tier"] = g["st"]["tier"] if g["st"] else ""
+    d["order"] = {k: sorted((g for g in d["groups"] if g["tier"] == k), key=lambda g: -g["st"]["ex"]) for k, _, _ in TIERS}
     return d
 
 
@@ -142,13 +146,29 @@ def history(d):
     return [(f.stem, json.loads(f.read_text("utf-8"))) for f in files]
 
 
-def stocks(s):
+def pct(v):
+    return f'<span class={"pu" if v > 0 else "pd" if v < 0 else "pz"}>{"+" if v > 0 else "−" if v < 0 else ""}{abs(v):.1f}%</span>'
+
+
+def versus(ex):
+    return "跟大盤一樣" if ex == 0 else f'{"贏" if ex > 0 else "輸"}大盤 {abs(ex):.1f}%'
+
+
+def stocks(s, st):
     out = ""
     for x in filter(None, (p.strip() for p in s.split("、"))):
         m = re.match(r"(★?)\s*(.+?)\s*(\d{4,6})?$", x)
+        got = st["stocks"].get(m[3]) if st else None
         out += (f'<li{" class=key" if m[1] else ""}>{"<i>★</i>" if m[1] else ""}{esc(m[2])}'
-                f'{f" <b>{m[3]}</b>" if m[3] else ""}</li>')
+                f'{f" <b>{m[3]}</b>" if m[3] else ""}{" " + pct(got[1]) if got else ""}</li>')
     return out
+
+
+def measure(st, base):
+    """展開後最上面那行：這個族群的實際數字"""
+    side = lambda v, n: f"比 {n} 日均線{'高' if v >= 0 else '低'} {abs(v):.0f}%"
+    return (f"<p class=nums>代表股平均 {pct(st['r5'])}，同期大盤 {pct(base)}。"
+            f"<span class=pos><b>{st['stage']}</b>：★ 指標股{side(st['d20'], 20)}、{side(st['d60'], 60)}。</span></p>")
 
 
 def movers(d, hist):
@@ -170,43 +190,55 @@ def movers(d, hist):
     tail = f'<p class=same><b>沒變的：</b>{"、".join(map(esc, same))}</p>' if same else ""
     body = f"<ul class=movers>{cards}</ul>" if cards else "<p>這次每個族群的熱度都跟上次一樣。</p>"
     return (f'<section class=block data-seen><h2>🌡️ 誰變熱，誰變冷</h2><p class=note>{md(hist[-1][0])} 跟 {md(hist[-2][0])} 比。'
-            f"長條越高越熱，最高 3 級。</p>{body}{tail}</section>")
+            f"熱度是多少人在關注，不是漲跌。長條越高越熱，最高 3 級。</p>{body}{tail}</section>")
 
 
 def groups_page(d, hist):
-    prev = hist[-2][1] if len(hist) > 1 else {}
-    items = {k: [] for k, _, _ in TIERS}
-    for g in d["groups"]:
+    prev, st = (hist[-2][1] if len(hist) > 1 else {}), d["st"]
+    def panel(g):
         p = prev.get(g["name"])
-        mv = "新加入" if p is None else "熱度升溫" if g["heat"] > p else "熱度降溫" if g["heat"] < p else "熱度持平"
+        mv = "新加入" if p is None else "比上次熱" if g["heat"] > p else "比上次冷" if g["heat"] < p else "跟上次一樣"
         view = f'<div class=view><h4>Mark 的看法</h4><p>{esc(g["view"])}</p></div>' if g["view"] else ""
         url = g["url"] or next((f"{{R}}industry/{k}/" for k, v in INDUSTRY.items() if v[2] and v[2] in g["name"]), "")
         more = f'<p class=more><a href="{esc(url)}">看這個產業的詳細頁</a></p>' if url else ""
-        body = (f'<p class=why>{esc(g["why"])}</p><ul class=stk>{stocks(g["stocks"])}</ul>{view}<dl>'
+        return ((measure(g["st"], st["base"]) if g["st"] else "") + f'<ul class=stk>{stocks(g["stocks"], g["st"])}</ul>{view}<dl>'
+                f'<div><dt>為什麼受關注 {"🔥" * g["heat"]}</dt><dd>{esc(g["why"])}（熱度{mv}）</dd></div>'
                 f'<div><dt>法人動向</dt><dd>{esc(g["flow"])}</dd></div><div><dt>風險</dt><dd>{esc(g["risk"])}</dd></div>'
-                f'<div><dt>觀察重點</dt><dd>{esc(g["watch"])}</dd></div></dl>{more}')
-        items[g["tier"]].append((g["name"], f'{mv}，{g["stage"]}', body))
-    for w in d["watch"]:
-        items["d"].append((w[0], "觀察名單", f"<p class=why>{esc(w[2])}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>"))
+                f'<div><dt>觀察重點</dt><dd>{esc(g["watch"])}</dd></div></dl><p class=note>文字整理到 {md(d["date"])}。</p>{more}')
+    items = {k: [(g["name"], f'{versus(g["st"]["ex"])}<br>{g["st"]["stage"]}', panel(g)) for g in d["order"][k]] for k, _, _ in TIERS}
+    for w in d["watch"]:  # 觀察名單：有代表股就一起算
+        s_ = st["groups"].get(w[0])
+        if s_:
+            codes, _, why = w[2].partition("；")
+            items[s_["tier"]].append((w[0], f'{versus(s_["ex"])}<br>觀察名單', measure(s_, st["base"]) +
+                                      f"<ul class=stk>{stocks(codes, s_)}</ul><p>{esc(why)}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>"))
+    late = [(g["name"], "還沒算出來", panel(g)) for g in d["groups"] if not g["st"]]
     board, n = "", 0
-    for k, label, _ in TIERS:
+    for k, label in [(k, v) for k, v, _ in TIERS] + ([("d", "還沒算")] if late else []):
         tiles = panels = ""
-        for name, sub, body in items[k]:
+        for name, sub, body in late if label == "還沒算" else items[k]:
             tiles += (f'<button class=tile style="--i:{n}" aria-expanded=false aria-controls=g{n}>'
-                      f"<span>{soft(name)}</span><small>{esc(sub)}</small></button>")
+                      f"<span>{soft(name)}</span><small>{sub}</small></button>")
             panels += f"<article class=panel id=g{n}><h3>{esc(name)}</h3>{body}</article>"
             n += 1
         board += (f'<section class="tier {k}" aria-label="{label}"><h2>{label}</h2><div class=tiles>{tiles or "<p class=none>這次沒有</p>"}</div>'
                   f"<div class=panels>{panels}</div></section>")
     pts = "".join(f"<p><b>{esc(a)}</b>：{esc(b)}</p>" for a, b in d["cards"])
     bg = "".join(f"<p>{esc(s.strip())}。</p>" for p in d["bg"] for s in p.rstrip("。").split("。") if s.strip())
-    how = "".join(f"<p><b>{label}</b>：{esc(t)}</p>" for _, label, t in TIERS)
-    how += "".join(f"<h3>{esc(t)}</h3>" if k == "h3" else f"<p>{esc(t)}</p>" for k, t in d["rules"])
-    body = (board + "<p class=note>依題材熱度和位階分類，不是漲幅排名，也不是投資建議。</p>" + movers(d, hist) +
-            f"<div class=folds><details><summary>📌 本週重點與盤勢</summary><p><b>一句話</b>：{esc(d['headline'])}</p>{pts}{bg}</details>"
+    how = ("<h3>強弱</h3><p>代表股最近 5 個交易日的平均漲跌，減掉大盤同期的平均，每天收盤後自動算。</p>" +
+           "".join(f"<p><b>{label}</b>：{t}</p>" for _, label, t in TIERS) +
+           f"<p>這裡的大盤是每天平均成交 1 億元以上、股價 10 元以上的上市櫃股票，每檔算一票，目前 {st['pool']} 檔，所以會和加權指數不一樣。</p>"
+           "<h3>位階</h3><p>看 ★ 指標股平均離均線多遠。</p>" + "".join(f"<p><b>{a}</b>：{b}</p>" for a, b in STAGE_HOW))
+    keep = True
+    for k, t in d["rules"]:  # 文件裡只拿熱度的說明
+        keep = "熱度" in t if k == "h3" else keep
+        how += (f"<h3>{esc(t)}</h3>" if k == "h3" else f"<p>{esc(t)}</p>") if keep else ""
+    body = (board + "<p class=note>贏大盤是代表股最近 5 個交易日的平均漲跌，減掉大盤同期平均。不是投資建議。</p>" + movers(d, hist) +
+            f"<div class=folds><details><summary>📌 {md(d['date'])} 的重點與盤勢</summary><p><b>一句話</b>：{esc(d['headline'])}</p>{pts}{bg}</details>"
             f"<details><summary>📏 怎麼分強弱</summary>{how}</details></div>")
-    page("groups/", "族群強弱", d["headline"], body, top("這週誰強誰弱", f"資料到 {md(d['date'])} 收盤。點一格看原因。"),
-         d["sources"], f"資料日期 {d['date'].replace('-', '/')}。")
+    page("groups/", "族群強弱", "、".join(g["name"] for g in d["order"]["a"] + d["order"]["b"]) + " 最近 5 天贏過大盤。點一格看原因。", body,
+         top("這週誰強誰弱", f"{md(st['since'])}～{md(st['date'])}，大盤平均 {pct(st['base'])}。點一格看原因。"),
+         d["sources"], f"股價到 {st['date'].replace('-', '/')} 收盤，來源是證交所和櫃買中心。")
 
 
 def tier_of(d, key):
@@ -214,11 +246,8 @@ def tier_of(d, key):
     if key:
         label = {k: v for k, v, _ in TIERS}
         for g in d["groups"]:
-            if key in g["name"]:
+            if key in g["name"] and g["tier"]:
                 return g["name"], g["tier"], label[g["tier"]]
-        for w in d["watch"]:
-            if key in w[0]:
-                return w[0], "d", label["d"]
     return None
 
 
@@ -480,11 +509,10 @@ def home(d, info):
         f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in x["more"]) + (f"<p class=note>{x['src']}</p>" if x["src"] else "") + "</details>"
         for x in entries[1:])
     # 族群
-    names_t = {k: [g["name"] for g in d["groups"] if g["tier"] == k] for k, _, _ in TIERS}
-    names_t["d"] += [w[0] for w in d["watch"]]
+    names_t = {k: [(g["name"], g["st"]["ex"]) for g in d["order"][k]] for k, _, _ in TIERS}
     strip = "".join(f'<li class="card {k}"><b>{label}</b>' + ("".join(
-        f'<a href="{{R}}groups/#{slug(n)}">{soft(n)}</a>' for n in names_t[k]) or "<i>這次沒有</i>") + "</li>" for k, label, _ in TIERS)
-    body += (f"<section class=block><h2>🔥 族群強弱</h2><p class=note>資料到 {md(d['date'])} 收盤，每週五更新。</p><ul class=strip>{strip}</ul></section>"
+        f'<a href="{{R}}groups/#{slug(n)}">{soft(n)}<small>{"+" if ex > 0 else "−" if ex < 0 else ""}{abs(ex):.1f}%</small></a>' for n, ex in names_t[k]) or "<i>這次沒有</i>") + "</li>" for k, label, _ in TIERS)
+    body += (f"<section class=block><h2>🔥 族群強弱</h2><p class=note>{md(d['st']['since'])}～{md(d['st']['date'])} 代表股平均比大盤多或少幾 %，每天收盤後更新。</p><ul class=strip>{strip}</ul></section>"
              f"<section class=block><h2>📈 這幾天的漲跌</h2><p class=note>紅色往上是漲，綠色往下是跌。大盤的長條越長，漲跌越多。</p><ul class=week>{week}</ul>"
              f"<div class=folds>{old}</div></section>")
     if recap:

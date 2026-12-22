@@ -7,7 +7,7 @@
 | 頁面 | 內容 | 更新 |
 |---|---|---|
 | [首頁](https://chs1027.github.io/mark-industry-notes/) | 盤前重點、這幾天的漲跌、本週回顧 | 平日早上 |
-| [族群強弱](https://chs1027.github.io/mark-industry-notes/groups/) | 這週誰強誰弱，分成最強、偏強、普通、最弱 | 每週五 |
+| [族群強弱](https://chs1027.github.io/mark-industry-notes/groups/) | 最近 5 個交易日誰強誰弱，分成最強、偏強、普通、最弱 | 強弱每天收盤後自動算，文字每週五 |
 | [產業](https://chs1027.github.io/mark-industry-notes/industry/) | 18 個產業的數字、公司、動態和風險 | 每週六，月營收每月 11 日 |
 | [產業地圖](https://chs1027.github.io/mark-industry-notes/map/) | 一台 AI 伺服器從晶片到雲端的供應鏈 | 顏色跟著族群強弱變 |
 | [晶片課](https://chs1027.github.io/mark-industry-notes/chips/) | 晶片製造 16 堂課（PDF） | 不定期 |
@@ -26,12 +26,14 @@
 |---|---|
 | `pages.json` | 要抓哪些 Google 文件 |
 | `fetch.py` | 抓文件，存到 `data/docs/` |
+| `prices.py` | 抓證交所和櫃買中心的收盤價，算族群強弱和位階（門檻在檔案最上面） |
 | `build.py` | 用抓到的內容產生所有頁面 |
 | `layout.html` | 每一頁共用的外框、選單 |
 | `map.json` | 產業地圖的內容（直接改這裡） |
 | `site/chips/pdf/`、`site/trade/pdf/` | 兩門課的 PDF（單課和完整版） |
 | `site/assets/` | 顏色、版面（style.css）和互動（app.js） |
-| `data/history/` | 每次更新的族群熱度紀錄 |
+| `data/history/` | 每週的族群熱度紀錄 |
+| `data/strength/` | 每天的族群強弱紀錄 |
 | `backtest/` | 族群強弱的回測：測試結果和計畫 |
 | `archive/` | 舊版的 PDF 和橫幅圖 |
 | `tests/` | 檢查電腦版、手機版和連結 |

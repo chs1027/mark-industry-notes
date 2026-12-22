@@ -14,7 +14,9 @@ STAGES = ("剛起漲", "漲多整理", "回檔中")
 INDUSTRY = {"semi": ("半導體", "晶片", None), "memory": ("記憶體", "記憶體", "記憶體"),
             "pcb": ("ABF 載板與 PCB", "載板／PCB", "載板"), "cooling": ("散熱", "散熱", "散熱"),
             "power": ("電源", "電源", "電源"), "optical": ("光通訊", "光通訊", "光通訊"),
-            "server": ("AI 伺服器", "伺服器組裝", None), "sox": ("費半", "", None)}
+            "server": ("AI 伺服器", "伺服器組裝", None), "sox": ("費半", "", None),
+            "robot": ("機器人", "", "機器人"), "security": ("資安", "", "資安"), "leo": ("低軌衛星", "", "低軌衛星"), "drone": ("無人機", "", "無人機")}
+THEME = ("robot", "security", "leo", "drone")  # 不在 AI 伺服器供應鏈上的題材，產業頁分開放
 OLD = {"族群追蹤": "groups/", "半導體": "industry/semi/", "記憶體": "industry/memory/", "abf載板與pcb": "industry/pcb/",
        "費半": "industry/sox/", "ai伺服器": "industry/server/", "ai伺服器/散熱": "industry/cooling/", "ai伺服器/電源": "industry/power/",
        "ai伺服器/光通訊": "industry/optical/", "產業地圖": "map/", "參考資料/名詞小辭典": "glossary/", "參考資料/重要日子": "calendar/", "": ""}
@@ -177,7 +179,8 @@ def groups_page(d, hist):
         p = prev.get(g["name"])
         mv = "新加入" if p is None else "熱度升溫" if g["heat"] > p else "熱度降溫" if g["heat"] < p else "熱度持平"
         view = f'<div class=view><h4>Mark 的看法</h4><p>{esc(g["view"])}</p></div>' if g["view"] else ""
-        more = f'<p class=more><a href="{esc(g["url"])}">看這個產業的詳細頁</a></p>' if g["url"] else ""
+        url = g["url"] or next((f"{{R}}industry/{k}/" for k, v in INDUSTRY.items() if v[2] and v[2] in g["name"]), "")
+        more = f'<p class=more><a href="{esc(url)}">看這個產業的詳細頁</a></p>' if url else ""
         body = (f'<p class=why>{esc(g["why"])}</p><ul class=stk>{stocks(g["stocks"])}</ul>{view}<dl>'
                 f'<div><dt>法人動向</dt><dd>{esc(g["flow"])}</dd></div><div><dt>風險</dt><dd>{esc(g["risk"])}</dd></div>'
                 f'<div><dt>觀察重點</dt><dd>{esc(g["watch"])}</dd></div></dl>{more}')
@@ -286,18 +289,24 @@ def industry_page(k, d):
     t = tier_of(d, key)
     badge = (f'<a class="badge {t[1]}" href="{{R}}groups/#{slug(t[0])}">族群強弱：<b>{t[2]}</b></a>') if t else ""
     page(f"industry/{k}/", name, re.sub("<[^>]+>", "", intro)[:90], nums + body,
-         chain(k) + f"<div class=top><h1>{esc(name)}</h1>{badge}</div>{intro}", src, "最後更新 " + day(sub).replace("-", "/") + "。")
+         ("" if k in THEME else chain(k)) + f"<div class=top><h1>{esc(name)}</h1>{badge}</div>{intro}", src, "最後更新 " + day(sub).replace("-", "/") + "。")
     return re.sub("<[^>]+>", "", intro), latest
 
 
 def industry_index(info, d):
-    li = ""
+    li, them = "", ""
     for k, (name, _, key) in INDUSTRY.items():
         t = tier_of(d, key)
-        li += (f'<li><a class="card {t[1] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
+        card = (f'<li><a class="card {t[1] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
                f'{f"<span>{t[2]}</span>" if t else ""}<p>{esc(info[k][1])}</p></a></li>')
-    page("industry/", "產業", "半導體、記憶體、載板、AI 伺服器、散熱、電源、光通訊、費半，每週六更新。", f"<ul class=cards>{li}</ul>",
-         chain("") + top("八個產業", "每格是最新一則動態，點進去看數字、公司和風險。每週六更新。"))
+        if k in THEME:
+            them += card
+        else:
+            li += card
+    page("industry/", "產業", "半導體、記憶體、AI 伺服器、散熱、機器人、資安、低軌衛星、無人機等 12 個產業，每週六更新。",
+         f"<section class=block><h2>🖥️ AI 供應鏈</h2><ul class=cards>{li}</ul></section>"
+         f"<section class=block><h2>🚀 其他熱門題材</h2><ul class=cards>{them}</ul></section>",
+         chain("") + top("十二個產業", "每格是最新一則動態，點進去看數字、公司和風險。每週六更新。"))
 
 
 # ---------- 產業地圖 ----------

@@ -9,6 +9,10 @@
  "cooling":  {"must": "關鍵數字",  "pub": "2PACX-1vSl9fk81PDWZxxvlCWjRsG_Ro9azQYzdvLLcH1vgHhfEWFWo992d2iRJPl4T42fMWWIRj812lS9UrK1"},
  "power":    {"must": "關鍵數字",  "pub": "2PACX-1vR2JkALQCQYuxi1JwY-1_xyZxmCQCWvbMLoMwVxQtJQphpdDbpERjM7d_HWwrzDjAUDV75BYK7fa4qP"},
  "optical":  {"must": "關鍵數字",  "pub": "2PACX-1vQpVrvE7MZqQESGtmMb1FrkQdwQVmoFfG_ePXopm22wQezY9jJFIkTMkbpHkgpkdd_DNPJdynjaWyj4"},
+ "robot":     {"must": "關鍵數字",  "pub": "2PACX-1vQujDJgnbpqSIIxCpwe8orjjIHhdMvJ8hG9Q032keo8zpJDODh_VgejubXILl53bo_mkIBaSrqViTfD"},
+ "security":  {"must": "關鍵數字",  "pub": "2PACX-1vSH6M55GR6p-NVJ5_2qAdgVvp8S8s50HiMOuB3Lm889y2DgL5Z-55wLyLL6AAmtI8blXeUn7K1wOpd8"},
+ "leo":       {"must": "關鍵數字",  "pub": "2PACX-1vSHq52e_4Q3T1b1mem9QwuoCK7KUVgU2Hgj3K9H0Cssmwf3ck-IZxnLXAAA6nXCucvfHZxpCoKhZPCv"},
+ "drone":     {"must": "關鍵數字",  "pub": "2PACX-1vSDwuch9tVt9LtKwe9_mOoSVU_OMZIGP7Fi1QRPo0h9WGjhS7PTe-szJqLl1Cpm3_7SwJi2XmTc9DvS"},
  "glossary": {"must": "CoWoS",   "pub": "2PACX-1vSLhdKj7fdnBfOH80rE-DtogJHDTFsJmfJ8ULKsZzTYBr1-uaBvigBNy_0e3bePPnLNHwuiTPn36B2r"},
  "calendar": {"must": "最後更新",  "pub": "2PACX-1vRc8L2LFN8J0Bn9iGGESzqdM844Z-lB4RUXp6jFWeR5Qg95qKTNvc8E2V0V0Ji-3dSqXqR16Ey1iKna"}
 }

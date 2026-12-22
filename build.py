@@ -17,9 +17,6 @@ INDUSTRY = {"asic": ("IC 設計／ASIC", "IC 設計", None), "semi": ("半導體
             "connector": ("連接器", "連接器", None), "chassis": ("機殼／滑軌", "機殼滑軌", None),
             "server": ("AI 伺服器", "伺服器組裝", None), "cloud": ("雲端大廠", "雲端大廠", None), "sox": ("費半", "", None),
             "robot": ("機器人", "", "機器人"), "security": ("資安", "", "資安"), "leo": ("低軌衛星", "", "低軌衛星"), "drone": ("無人機", "", "無人機")}
-STEPS = [("🧠 第一步：做出 AI 晶片", ("asic", "semi", "osat", "sox")),
-         ("🔩 第二步：伺服器裡的零組件", ("memory", "pcb", "cooling", "power", "optical", "passive", "connector", "chassis")),
-         ("🖥️ 第三步：組裝和雲端客戶", ("server", "cloud")), ("🚀 其他熱門題材", ("robot", "security", "leo", "drone"))]
 THEME = ("robot", "security", "leo", "drone")  # 不在 AI 伺服器供應鏈上的題材，產業頁分開放
 OLD = {"族群追蹤": "groups/", "半導體": "industry/semi/", "記憶體": "industry/memory/", "abf載板與pcb": "industry/pcb/",
        "費半": "industry/sox/", "ai伺服器": "industry/server/", "ai伺服器/散熱": "industry/cooling/", "ai伺服器/電源": "industry/power/",
@@ -298,15 +295,12 @@ def industry_page(k, d):
 
 
 def industry_index(info, d):
-    body = ""
-    for title, keys in STEPS:
-        li = ""
-        for k in keys:
-            name, _, key = INDUSTRY[k]
-            t = tier_of(d, key)
-            li += (f'<li><a class="card {t[1] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
-                   f'{f"<span>{t[2]}</span>" if t else ""}<p>{esc(info[k][1])}</p></a></li>')
-        body += f'<section class=block><h2>{title}</h2><ul class="cards{" two" if len(keys) == 2 else ""}">{li}</ul></section>'
+    li = ""
+    for k, (name, _, key) in INDUSTRY.items():
+        t = tier_of(d, key)
+        li += (f'<li><a class="card {t[1] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
+               f'{f"<span>{t[2]}</span>" if t else ""}<p>{esc(info[k][1])}</p></a></li>')
+    body = f'<ul class="cards three">{li}</ul>'
     page("industry/", "產業", f"從 IC 設計、記憶體、散熱到雲端大廠，再加機器人、資安、低軌衛星、無人機，共 {len(INDUSTRY)} 個產業，每週六更新。",
          body, top(f"{len(INDUSTRY)} 個產業", "每格是最新一則動態，點進去看數字、公司和風險。每週六更新。"))
 

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>族群追蹤｜Mark 的產業觀察</title><meta name="description" content="{{HEADLINE}}"><meta name="robots" content="noindex">
+<meta name="theme-color" content="#0C2A4D">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="../assets/style.css"><script>document.documentElement.classList.add('js')</script></head><body>
+<a class=skip href="#board">跳到族群熱度</a><div id=prog aria-hidden=true></div>
+<header class=site><a href="{{OLD}}">Mark 的產業觀察</a><nav aria-label="網站"><a href="{{OLD}}">首頁</a><a href="{{OLD}}/%E7%94%A2%E6%A5%AD%E5%9C%B0%E5%9C%96">產業地圖</a><a href="./" aria-current=page>族群追蹤</a></nav></header>
+<main>
+<section class=hero><svg viewBox="0 0 1200 400" preserveAspectRatio="none" aria-hidden=true><path id=line d="M0 360 L120 330 L230 345 L360 270 L470 292 L590 215 L700 240 L820 150 L930 178 L1050 90 L1200 30"/></svg>
+<div class=in><h1>族群追蹤</h1><p class=lead>{{HEADLINE}}</p><p class=when>{{UPDATED}}</p></div></section>
+<section class="points in">{{POINTS}}</section>
+<section class=in id=board><h2>🔥 {{COUNT}} 個族群，現在多熱</h2><p class=note>點族群看細節。升溫、降溫是跟上一次更新比。</p><ol class=board>{{BOARD}}</ol></section>
+<section class=in><div class=bar2><h2>📋 族群細節</h2><div class=filter role=group aria-label="依位階篩選"><button data-f=all aria-pressed=true>全部</button>{{STAGES}}</div></div>
+<p class=note>★ 是指標股，法人動向和位階都看指標股。</p><div class=cards>{{CARDS}}</div></section>
+<section class="in two"><div><h2>🌡️ 盤勢背景</h2><div class="bg rv">{{BG}}</div></div><div><h2>👀 觀察名單</h2><p class=note>連續 2 週熱度只有 🔥 的族群會移到這裡。</p><ul class=watch>{{WATCH}}</ul></div></section>
+<section class="in fold"><details><summary>📏 熱度與位階怎麼看</summary>{{RULES}}</details><details><summary>🔗 資料來源</summary><ul>{{SOURCES}}</ul></details></section>
+</main>
+<footer><div class=in><p>由 AI 協助整理公開資訊，內容僅供學習參考，非投資建議。</p><p>資料日期 {{DATE}}。這是新網站的試做頁，其他頁面還在<a href="{{OLD}}">原本的網站</a>。</p></div></footer>
+<script src="../assets/app.js"></script></body></html>

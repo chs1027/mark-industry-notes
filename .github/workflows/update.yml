@@ -1,0 +1,41 @@
+name: 更新網站
+on:
+  schedule:
+    - cron: "23 */2 * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install beautifulsoup4==4.12.3
+      - run: python build.py
+      - name: 有變動才存檔
+        id: save
+        run: |
+          git add -A site data
+          if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "更新族群追蹤資料"
+          git push
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.save.outputs.changed == 'true' || github.event_name != 'schedule'
+        with: { path: site }
+      - uses: actions/deploy-pages@v4
+        id: deploy
+        if: steps.save.outputs.changed == 'true' || github.event_name != 'schedule'

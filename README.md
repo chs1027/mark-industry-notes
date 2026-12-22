@@ -8,7 +8,7 @@
 |---|---|---|
 | [首頁](https://chs1027.github.io/mark-industry-notes/) | 盤前重點、這幾天的漲跌、本週回顧 | 平日早上 |
 | [族群強弱](https://chs1027.github.io/mark-industry-notes/groups/) | 最近 5 個交易日誰強誰弱，分成最強、偏強、普通、最弱 | 強弱每天收盤後自動算，文字每週五 |
-| [產業](https://chs1027.github.io/mark-industry-notes/industry/) | 18 個產業的數字、公司、動態和風險 | 每週六，月營收每月 11 日 |
+| [產業](https://chs1027.github.io/mark-industry-notes/industry/) | 18 個產業的數字、公司、動態和風險 | 每週六，營收走勢圖每月自動更新 |
 | [產業地圖](https://chs1027.github.io/mark-industry-notes/map/) | 一台 AI 伺服器從晶片到雲端的供應鏈 | 顏色跟著族群強弱變 |
 | [晶片課](https://chs1027.github.io/mark-industry-notes/chips/) | 晶片製造 16 堂課（PDF） | 不定期 |
 | [交易課](https://chs1027.github.io/mark-industry-notes/trade/) | 台股波段交易入門 12 堂課（PDF） | 不定期 |
@@ -17,7 +17,7 @@
 
 ## 怎麼更新
 
-文字寫在 Google 文件，股價從證交所和櫃買中心抓，GitHub 定時整理成網頁（台灣時間）：
+文字寫在 Google 文件，股價和法人買賣超從證交所和櫃買中心抓，月營收從公開資訊觀測站抓，GitHub 定時整理成網頁（台灣時間）：
 
 | 時間 | 更新什麼 |
 |---|---|
@@ -36,7 +36,9 @@
 |---|---|
 | `pages.json` | 要抓哪些 Google 文件 |
 | `fetch.py` | 抓文件，存到 `data/docs/` |
-| `prices.py` | 抓證交所和櫃買中心的收盤價，算族群強弱和位階（門檻在檔案最上面） |
+| `prices.py` | 抓證交所和櫃買中心的收盤價、法人買賣超，算族群強弱（用中位數）和位階（門檻在檔案最上面） |
+| `revenue.py` | 抓公開資訊觀測站的月營收，存到 `data/revenue.json` |
+| `check.py` | 用官方資料核對產業頁寫的公司名稱、代號和營收，結果在 `data/check.json` |
 | `build.py` | 用抓到的內容產生所有頁面 |
 | `layout.html` | 每一頁共用的外框、選單 |
 | `map.json` | 產業地圖的內容（直接改這裡） |

@@ -25,7 +25,7 @@ def month(ym):
             for k in range(3):
                 try:
                     req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (mark-industry-notes; study project)"})
-                    t = urllib.request.urlopen(req, timeout=60).read().decode("big5", "replace")
+                    t = urllib.request.urlopen(req, timeout=60).read().decode("cp950", "replace")
                     break
                 except urllib.error.HTTPError as e:
                     if e.code == 404:
@@ -65,7 +65,9 @@ if __name__ == "__main__":
             print(f"::warning::{ym} 月營收沒抓到：{e!r}"); continue
         for c in want & set(got):
             o = db["cos"].setdefault(c, {"name": got[c][0], "m": {}})
-            o["name"], o["m"][ym] = got[c][0], list(got[c][1:])
+            o["m"][ym] = list(got[c][1:])
+            if "\ufffd" not in got[c][0]:
+                o["name"] = got[c][0]
         miss = sorted(want - set(got))
         if i or now.day > 15:  # 過了公布期限還沒有的，就是沒有（例如還沒上市），不用一直抓
             db.setdefault("none", {})[ym] = miss

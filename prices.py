@@ -1,10 +1,11 @@
 """抓證交所、櫃買中心每天的收盤價，算出每個族群的強弱和位階，存到 data/strength/日期.json。
 全市場股價只放在 GitHub 的暫存區（.cache/），不放進專案。抓不到時網站會沿用上一次的結果。
 
-強弱：代表股最近 5 個交易日的平均漲跌，減掉大盤同期平均。
+強弱：代表股最近 5 個交易日漲跌的中位數，減掉大盤同期的中位數（中位數是排在中間那檔，不會被一檔暴漲帶歪）。
 大盤：20 日平均成交 1 億元以上、股價 10 元以上的上市櫃股票，每檔算一票。
 位階：看 ★ 指標股平均離 20 日、60 日均線多遠。"""
 import gzip, json, pathlib, re, sys, threading, time, urllib.request
+from statistics import median
 from datetime import datetime, timedelta, timezone
 
 ROOT = pathlib.Path(__file__).parent
@@ -87,6 +88,27 @@ def taiex(db):
     return any(s in idx for s in miss)
 
 
+def insti(db):
+    """補上最近 5 個交易日外資、投信的買賣超（股數）：{日期: {代號: [外資, 投信]}}"""
+    box, new = db.setdefault("inst", {}), False
+    for s in sorted(db["days"])[-5:]:
+        if s in box:
+            continue
+        a = get(f"{T}fund/T86?date={s.replace('-', '')}&selectType=ALLBUT0999&response=json")
+        rows = {x["證券代號"].strip(): [num(x["外陸資買賣超股數(不含外資自營商)"]), num(x["投信買賣超股數"])]
+                for x in table(a, "證券代號", "投信買賣超股數")} if a.get("date") == s.replace("-", "") else {}
+        b = get(f"{P}insti/dailyTrade?type=Daily&sect=EW&date={s.replace('-', '%2F')}&response=json")
+        t = (b.get("tables") or [{}])[0]
+        ok = b.get("date") == s.replace("-", "") and len(t.get("fields") or []) == 24  # 欄名重複，照位置取：4 外資、13 投信
+        otc = {x[0].strip(): [num(x[4]), num(x[13])] for x in t.get("data") or []} if ok else {}
+        if len(rows) > 500 and len(otc) > 300:
+            box[s], new = {c: v for c, v in {**rows, **otc}.items() if re.fullmatch(r"[1-9]\d{3}", c)}, True
+        time.sleep(3)
+    for s in sorted(box)[:-8]:
+        del box[s]
+    return new
+
+
 def update(db, budget=1500):
     """補上缺的交易日。db = {"days": {日期: {代號: [收盤, 成交金額]}}, "off": [休市日], "ex": {"日期 代號": 參考價}}"""
     now = datetime.now(timezone(timedelta(hours=8)))
@@ -164,21 +186,23 @@ def compute(db, groups, date=None):
     mean = lambda x: sum(x) / len(x)
     pool = [c for c in now if ok(c) and now[c][0] >= 10 and
             sum((db["days"][s].get(c) or [0, 0])[1] or 0 for s in days[-20:]) / 20 >= 1e8]
-    base = mean([r5(c) for c in pool])
+    base = median([r5(c) for c in pool])
+    five = [db.get("inst", {}).get(s) for s in days[-5:]]
     out = {}
     for name, codes, stars in groups:
         have = [c for c in codes if ok(c)]
         if not have:
             print("::warning::", name, "沒有可以算的代表股")
             continue
-        r = mean([r5(c) for c in have]); ex = r - base
+        r = median([r5(c) for c in have]); ex = r - base
         st = [c for c in stars if c in have] or have
         ma = lambda c, n: (lv[c][-1] / mean(lv[c][-n:]) - 1) * 100
         d20, d60 = mean([ma(c, 20) for c in st]), mean([ma(c, 60) for c in st])
         dd = mean([(lv[c][-1] / max(lv[c][-20:]) - 1) * 100 for c in st])
         stage = "回檔中" if d20 < 0 or dd <= DROP else "漲多" if d60 > FAR else "剛起漲"
         out[name] = dict(tier=next((k for v, k in LEVELS if (ex >= v if v > 0 else ex > v)), "d"), ex=round(ex, 1), r5=round(r, 1), stage=stage,
-                         d20=round(d20, 1), d60=round(d60, 1), drop=round(dd, 1), stocks={c: [now[c][0], round(r5(c), 1)] for c in have})
+                         d20=round(d20, 1), d60=round(d60, 1), drop=round(dd, 1), win=sum(r5(c) > base for c in have),
+                         inst={c: [round(sum((f.get(c) or [0, 0])[k] or 0 for f in five) / 1000) for k in (0, 1)] for c in st} if all(five) else {}, stocks={c: [now[c][0], round(r5(c), 1)] for c in have})
     return dict(date=days[-1], since=days[-5], base=round(base, 1), pool=len(pool), groups=out)
 
 
@@ -214,10 +238,11 @@ if __name__ == "__main__":
     new = False
     if "--offline" not in sys.argv:
         new = update(db)
-        try:
-            new = taiex(db) or new
-        except Exception as e:
-            print(f"::warning::加權指數沒抓到，下次再補：{e!r}")
+        for label, fn in (("加權指數", taiex), ("法人買賣超", insti)):
+            try:
+                new = fn(db) or new
+            except Exception as e:
+                print(f"::warning::{label}沒抓到，下次再補：{e!r}")
     if new:
         STORE.parent.mkdir(exist_ok=True)
         STORE.write_bytes(gzip.compress(json.dumps(db, separators=(",", ":")).encode()))

@@ -47,6 +47,10 @@ jobs:
         continue-on-error: true
         run: python revenue.py
       - run: python build.py
+      - name: 核對產業頁的數字
+        id: check
+        continue-on-error: true
+        run: python check.py
       - name: 有變動才存檔
         id: save
         run: |

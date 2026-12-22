@@ -21,7 +21,7 @@ THEME = ("robot", "security", "leo", "drone")  # 不在 AI 伺服器供應鏈上
 OLD = {"族群追蹤": "groups/", "半導體": "industry/semi/", "記憶體": "industry/memory/", "abf載板與pcb": "industry/pcb/",
        "費半": "industry/sox/", "ai伺服器": "industry/server/", "ai伺服器/散熱": "industry/cooling/", "ai伺服器/電源": "industry/power/",
        "ai伺服器/光通訊": "industry/optical/", "產業地圖": "map/", "參考資料/名詞小辭典": "glossary/", "參考資料/重要日子": "calendar/", "參考資料": "chips/", "": ""}
-NAV = [("", "首頁"), ("groups/", "族群強弱"), ("industry/", "產業"), ("map/", "產業地圖"), ("chips/", "晶片課"), ("calendar/", "重要日子"), ("glossary/", "名詞")]
+NAV = [("", "首頁"), ("groups/", "族群強弱"), ("industry/", "產業"), ("map/", "產業地圖"), ("chips/", "晶片課"), ("trade/", "交易課"), ("calendar/", "重要日子"), ("glossary/", "名詞")]
 TIERS = [("a", "最強", "🔥🔥🔥，而且剛起漲"), ("b", "偏強", "🔥🔥🔥 但回檔中或漲多整理；或 🔥🔥 而且剛起漲"),
          ("c", "普通", "其他 🔥🔥"), ("d", "最弱", "只有 🔥，或已移到觀察名單")]
 
@@ -376,7 +376,7 @@ def glossary_page():
          top("名詞小辭典", "看不懂的詞來這裡查。") + find + f"<nav class=chips aria-label=分類>{chips}</nav>")
 
 
-# ---------- 晶片課（PDF 在 site/chips/pdf/，01～16 是單課，all 是完整版） ----------
+# ---------- 課程（PDF 在 site/chips/pdf/ 和 site/trade/pdf/，數字是單課，all 是完整版） ----------
 LESSONS = [("矽晶圓", "做出超純、超平的矽圓片", 3), ("光罩", "把電路圖做成「底片」", 4), ("氧化與薄膜沉積", "在晶圓上鋪一層層材料", 4),
            ("光阻", "塗上感光的化學品", 4), ("微影", "用光把電路圖投影上去", 4), ("蝕刻", "照圖案把材料刻掉", 4),
            ("離子植入與退火", "改變矽的導電性", 4), ("清洗", "去除每一步的殘留", 3), ("CMP 研磨", "把表面磨到原子級平整", 3),
@@ -385,16 +385,33 @@ LESSONS = [("矽晶圓", "做出超純、超平的矽圓片", 3), ("光罩", "�
            ("先進封裝", "把多顆晶片組合在一起", 5)]
 
 
-def chips_page():
-    li = ('<li class=wide><a class="card a" href="pdf/all.pdf" target=_blank rel=noopener><strong>完整版</strong><span>65 頁</span>'
-          '<p>16 課加上學習地圖、推薦影片和資料來源，想從頭讀就開這份。</p></a></li>')
-    for i, (t, say, n) in enumerate(LESSONS, 1):
-        if not (ROOT / f"site/chips/pdf/{i:02d}.pdf").exists():
-            raise SystemExit(f"晶片課缺少第 {i} 課的 PDF")
-        li += (f'<li><a class=card href="pdf/{i:02d}.pdf" target=_blank rel=noopener aria-label="第 {i} 課 {t}，PDF {n} 頁"><strong>{soft(t)}</strong>'
-               f'<span>{i:02d}</span><p>{esc(say)}</p></a></li>')
-    page("chips/", "晶片製造 16 堂課", "從矽晶圓到先進封裝，用生活比喻看懂晶片怎麼做，還有每一段有哪些公司。", f'<ul class="cards course">{li}</ul>',
-         top("晶片製造 16 堂課", "從矽晶圓到先進封裝。點一格，開那一課的 PDF。"))
+TRADE = [("風險控制", "先決定看錯時最多賠多少，再決定買幾股", 3), ("停損與停利", "買進之前，就先寫好在哪裡賣", 3), ("心理與日誌", "把「知道卻做不到」變成看得見", 3),
+         ("K 線", "一天裡買賣雙方誰贏", 3), ("成交量", "量大只代表熱鬧，不等於會漲", 2), ("均線", "看趨勢方向，不能預測轉折", 2),
+         ("支撐與壓力", "突破之後能不能站穩，比突破重要", 3), ("三大法人", "看連續幾天、占成交量多少", 2), ("融資與當沖比", "籌碼在誰手上", 3),
+         ("營收與財報", "營收成長而且創新高，最站得住腳", 3), ("族群與題材", "先判斷現在是第幾個階段", 2), ("交易系統", "把前面 11 課變成固定的規則", 3)]
+
+
+def course_page(path, title, desc, note, lessons, full, extra=None):
+    """課程頁：最上面是完整版，下面一課一格。PDF 放在 site/<path>pdf/。"""
+    def card(f, name, tag, say, cls="card", wide=False, label=""):
+        if not (ROOT / "site" / path / "pdf" / f).exists():
+            raise SystemExit(f"{title} 缺少 {f}")
+        return (f'<li{" class=wide" if wide else ""}><a class="{cls}" href="pdf/{f}" target=_blank rel=noopener{label}><strong>{soft(name)}</strong>'
+                f'<span>{tag}</span><p>{esc(say)}</p></a></li>')
+    li = card("all.pdf", "完整版", full[0], full[1], "card a", True)
+    for i, (t, say, n) in enumerate(lessons, 1):
+        li += card(f"{i:02d}.pdf", t, f"{i:02d}", say, label=f' aria-label="第 {i} 課 {t}，PDF {n} 頁"')
+    if extra:
+        li += card(*extra, wide=True)
+    page(path, title, desc, f'<ul class="cards course">{li}</ul>', top(title, note))
+
+
+def courses():
+    course_page("chips/", "晶片製造 16 堂課", "從矽晶圓到先進封裝，用生活比喻看懂晶片怎麼做，還有每一段有哪些公司。",
+                "從矽晶圓到先進封裝。點一格，開那一課的 PDF。", LESSONS, ("65 頁", "16 課加上學習地圖、推薦影片和資料來源，想從頭讀就開這份。"))
+    course_page("trade/", "台股波段交易入門", "12 堂課，從不賠大錢開始：風控、技術面、籌碼面、營收和題材，附練習題和台股統計。",
+                "12 堂課，從不賠大錢開始。點一格，開那一課的 PDF。", TRADE, ("39 頁", "12 課加上練習題解答、名詞速查和統計方法，想從頭讀就開這份。"),
+                ("appendix.pdf", "附錄", "4 頁", "練習題解答、名詞速查、統計方法與資料來源。"))
 
 
 # ---------- 首頁 ----------
@@ -502,6 +519,6 @@ if __name__ == "__main__":
     map_page(data)
     calendar_page()
     glossary_page()
-    chips_page()
+    courses()
     home(data, info)
     print("完成：族群資料", data["date"], "，共", len(list((ROOT / "site").rglob("index.html"))), "頁")

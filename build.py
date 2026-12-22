@@ -1,84 +1,130 @@
-"""把「族群追蹤表」Google 文件轉成網頁。
-用法：python build.py            從已發布的 Google 文件抓最新內容
-      python build.py 檔案.html  用本機檔案測試
-解析失敗時會直接報錯停下來，網站會保留上一版，不會變成空白頁。"""
-import html, json, pathlib, re, sys, urllib.request
-from urllib.parse import parse_qs, urlparse
+"""用 data/docs/ 裡的內容產生整個網站（site/）。
+先跑 fetch.py 抓最新內容，再跑這支。文件格式不對時會報錯停下來，網站保留上一版。"""
+import html, json, pathlib, re
+from urllib.parse import quote, unquote
 from bs4 import BeautifulSoup
 
-DOC = ("https://docs.google.com/document/d/e/2PACX-1vSiewRwIKVfTW1uNAx_mUVn57uyHRZo0PZQb6gsosBwTpmck1"
-       "PNvpLFal7D7-AEeXW_7DFQNbzl9GdX/pub?embedded=true")
-OLD = "https://sites.google.com/view/mark-industry-notes"
 ROOT = pathlib.Path(__file__).parent
-HEAD = ["族群", "為什麼熱", "代表股", "法人動向", "熱度", "位階", "風險", "觀察重點", "Mark 的看法"]
-STAGE = {"剛起漲": "up", "漲多整理": "flat", "回檔中": "down"}
+SITE = "https://chs1027.github.io/mark-industry-notes/"
+GA = "G-WC5Y2M69XX"
 esc = html.escape
+HEAD = ["族群", "為什麼熱", "代表股", "法人動向", "熱度", "位階", "風險", "觀察重點", "Mark 的看法"]
+STAGES = ("剛起漲", "漲多整理", "回檔中")
+# 代號: (頁面名稱, 供應鏈上的短名, 對應族群追蹤表的關鍵字)
+INDUSTRY = {"semi": ("半導體", "晶片", None), "memory": ("記憶體", "記憶體", "記憶體"),
+            "pcb": ("ABF 載板與 PCB", "載板／PCB", "載板"), "cooling": ("散熱", "散熱", "散熱"),
+            "power": ("電源", "電源", "電源"), "optical": ("光通訊", "光通訊", "光通訊"),
+            "server": ("AI 伺服器", "伺服器組裝", None), "sox": ("費半", "", None)}
+OLD = {"族群追蹤": "groups/", "半導體": "industry/semi/", "記憶體": "industry/memory/", "abf載板與pcb": "industry/pcb/",
+       "費半": "industry/sox/", "ai伺服器": "industry/server/", "ai伺服器/散熱": "industry/cooling/", "ai伺服器/電源": "industry/power/",
+       "ai伺服器/光通訊": "industry/optical/", "產業地圖": "map/", "參考資料/名詞小辭典": "glossary/", "參考資料/重要日子": "calendar/", "": ""}
+NAV = [("", "首頁"), ("groups/", "族群強弱"), ("industry/", "產業"), ("map/", "產業地圖"), ("calendar/", "重要日子"), ("glossary/", "名詞")]
+TIERS = [("a", "最強", "🔥🔥🔥，而且剛起漲"), ("b", "偏強", "🔥🔥🔥 但回檔中或漲多整理；或 🔥🔥 而且剛起漲"),
+         ("c", "普通", "其他 🔥🔥"), ("d", "最弱", "只有 🔥，或已移到觀察名單")]
 
 
+# ---------- 讀文件 ----------
 def text(el):
-    return re.sub(r"\s+", " ", el.get_text().replace("\xa0", " ")).strip()
+    return re.sub(r"\s+", " ", el.get_text()).strip()
 
 
-def link(el):
-    a = el.find("a", href=True)
-    if not a:
-        return ""
-    url = a["href"]
-    p = urlparse(url)
-    if p.netloc.endswith("google.com") and p.path == "/url":
-        url = parse_qs(p.query).get("q", [""])[0]
-    return url if urlparse(url).scheme in ("http", "https") else ""
-
-
-def cells(table):
-    return [r.find_all(["td", "th"]) for r in table.find_all("tr")]
-
-
-def parse(src):
-    soup = BeautifulSoup(src, "html.parser")
-    for t in soup(["style", "script"]):
-        t.decompose()
-    d = dict(date="", updated="", headline="", background=[], cards=[], groups=[], watch=[], rules=[], sources=[])
-    section = ""
+def load(name):
+    """回傳 (副標題, [(標題, [元素…])…])"""
+    soup = BeautifulSoup((ROOT / f"data/docs/{name}.html").read_text("utf-8"), "html.parser")
+    for a in soup("a"):  # 舊網站的連結換成新網站的頁面
+        m = re.match(r"https://sites\.google\.com/view/mark-industry-notes/?([^?#]*)", a["href"])
+        if m:
+            a["href"] = "{R}" + OLD.get(unquote(m[1]).strip("/"), "")
+    sub, secs = "", [("", [])]
     for el in soup.find_all(["h1", "h2", "h3", "p", "table"]):
-        if el.name != "table" and el.find_parent("table"):
-            continue
-        if el.name == "table":
-            rows = cells(el)
-            head = [text(c) for c in rows[0]]
-            if head == HEAD:
-                for r in rows[1:]:
-                    v = [text(c) for c in r]
-                    d["groups"].append(dict(name=v[0], url=link(r[0]), why=v[1], stocks=v[2], flow=v[3],
-                                            heat=v[4].count("🔥"), stage=v[5], risk=v[6], watch=v[7], view=v[8]))
-            elif head[:1] == ["族群"] and len(head) == 3:
-                d["watch"] = [w for w in ([text(c) for c in r] for r in rows[1:]) if w[0] not in ("", "—")]
-            continue
-        t = text(el)
-        if len(t) < 2:
-            continue
-        if el.name == "h2":
-            section = t
-        elif "資料日期" in t and not d["date"]:
-            m = re.search(r"(\d{4})/(\d{1,2})/(\d{1,2})", t)
-            d["date"] = "%s-%02d-%02d" % (m[1], int(m[2]), int(m[3])) if m else ""
-        elif t.startswith("📌"):
-            d["headline"] = t.split("：", 1)[-1]
-        elif "盤勢背景" in section:
-            d["background"].append(t)
-        elif "族群追蹤表" in section:
-            if t[0] in "🔥❄📅" and "：" in t:
+        if "subtitle" in el.get("class", []):
+            sub = text(el)
+        elif el.name == "h2":
+            secs.append((text(el), []))
+        elif el.name == "table" or len(text(el)) > 1:
+            secs[-1][1].append(el)
+    return sub, [s for s in secs if s[0] or s[1]]
+
+
+def day(s):
+    m = re.search(r"(\d{4})/(\d{1,2})/(\d{1,2})", s)
+    return "%s-%02d-%02d" % (m[1], int(m[2]), int(m[3])) if m else ""
+
+
+def md(iso):
+    return "%d/%d" % (int(iso[5:7]), int(iso[8:]))
+
+
+def soft(s):
+    return esc(s).replace("／", "／<wbr>").replace("：", "：<wbr>")
+
+
+def inner(el):
+    return re.sub(r"^((?:<b>)?)・", r"\1", el.decode_contents().strip())
+
+
+def slug(name):
+    return quote(name, safe="")
+
+
+# ---------- 共用版型 ----------
+def page(path, title, desc, body, head="", sources="", updated=""):
+    root = "../" * path.count("/")
+    cur = next((h for h, _ in reversed(NAV) if h and path.startswith(h)), "")
+    nav = "".join(f'<a href="{{R}}{h}"{" aria-current=page" if h == cur else ""}>{t}</a>' for h, t in NAV)
+    full = title if path == "" else f"{title}｜Mark 的產業觀察"
+    src = f'<details class=src><summary>🔗 資料來源</summary><ul>{sources}</ul></details>' if sources else ""
+    doc = LAYOUT
+    for k, v in dict(FULL=esc(full), DESC=esc(desc), URL=SITE + path, SITE=SITE, GA=GA, VER=VER, NAV=nav, HEAD=head, BODY=body,
+                     SRC=src, UPDATED=esc(updated)).items():
+        doc = doc.replace("{" + k + "}", v)
+    out = ROOT / "site" / path / "index.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(doc.replace("{R}", root or "./"), "utf-8")
+
+
+def top(title, note):
+    return f"<div class=top><h1>{title}</h1><p>{note}</p></div>"
+
+
+def links(els):
+    return "".join(f"<li>{inner(e)}</li>" for e in els if e.find("a"))
+
+
+# ---------- 族群強弱 ----------
+def read_groups():
+    sub, secs = load("groups")
+    d = dict(date=day(sub), groups=[], watch=[], cards=[], bg=[], rules=[], sources="", headline="")
+    for title, els in secs:
+        for el in els:
+            t = text(el)
+            if el.name == "table":
+                rows = [r.find_all("td") for r in el.find_all("tr")]
+                head = [text(c) for c in rows[0]]
+                if head == HEAD:
+                    for r in rows[1:]:
+                        v = [text(c) for c in r]
+                        a = r[0].find("a")
+                        d["groups"].append(dict(name=v[0], url=a["href"] if a else "", why=v[1], stocks=v[2], flow=v[3],
+                                                heat=v[4].count("🔥"), stage=v[5], risk=v[6], watch=v[7], view=v[8]))
+                elif head[:1] == ["族群"]:
+                    d["watch"] = [w for w in ([text(c) for c in r] for r in rows[1:]) if w[0] not in ("", "—")]
+            elif t.startswith("📌"):
+                d["headline"] = t.split("：", 1)[-1]
+            elif "盤勢背景" in title:
+                d["bg"].append(t)
+            elif "族群追蹤表" in title and t[0] in "🔥❄📅" and "：" in t:
                 d["cards"].append(t.split("：", 1))
-            else:
-                m = re.search(r"資料更新到.*", t)
-                d["updated"] = m[0] if m else d["updated"]
-        elif "怎麼看" in section:
-            d["rules"].append(("h" if el.name == "h3" else "p", t))
-        elif "資料來源" in section and link(el):
-            d["sources"].append((t, link(el)))
-    bad = [g["name"] or "?" for g in d["groups"] if not (g["name"] and 1 <= g["heat"] <= 3 and g["stage"] in STAGE)]
+            elif "怎麼看" in title:
+                d["rules"].append((el.name, t))
+        if "資料來源" in title:
+            d["sources"] = links(els)
+    bad = [g["name"] or "?" for g in d["groups"] if not (g["name"] and 1 <= g["heat"] <= 3 and g["stage"] in STAGES)]
     if not d["date"] or not d["headline"] or len(d["groups"]) < 4 or bad:
-        raise SystemExit(f"文件格式和預期不同，停止更新：date={d['date']!r} groups={len(d['groups'])} bad={bad}")
+        raise SystemExit(f"族群追蹤表格式和預期不同，停止更新：date={d['date']!r} groups={len(d['groups'])} bad={bad}")
+    for g in d["groups"]:
+        up = g["stage"] == "剛起漲"
+        g["tier"] = {3: "a" if up else "b", 2: "b" if up else "c", 1: "d"}[g["heat"]]
     return d
 
 
@@ -93,90 +139,330 @@ def history(d):
     return [(f.stem, json.loads(f.read_text("utf-8"))) for f in files]
 
 
-TIERS = [("a", "最強", "🔥🔥🔥，而且剛起漲"), ("b", "偏強", "🔥🔥🔥 但回檔中或漲多整理；或 🔥🔥 而且剛起漲"),
-         ("c", "普通", "其他 🔥🔥"), ("d", "最弱", "只有 🔥，或已移到觀察名單")]
-
-
-def tier(g):
-    up = g["stage"] == "剛起漲"
-    if g["heat"] == 3:
-        return "a" if up else "b"
-    if g["heat"] == 2:
-        return "b" if up else "c"
-    return "d"
-
-
-def md(iso):
-    return "%d/%d" % (int(iso[5:7]), int(iso[8:]))
-
-
-def soft(name):
-    """讓長名稱在「／」後面換行"""
-    return esc(name).replace("／", "／<wbr>").replace("：", "：<wbr>")
-
-
 def stocks(s):
-    out = []
+    out = ""
     for x in filter(None, (p.strip() for p in s.split("、"))):
         m = re.match(r"(★?)\s*(.+?)\s*(\d{4,6})?$", x)
-        out.append(f'<li{" class=key" if m[1] else ""}>{"<i>★</i>" if m[1] else ""}{esc(m[2])}'
-                   f'{f" <b>{m[3]}</b>" if m[3] else ""}</li>')
-    return "".join(out)
+        out += (f'<li{" class=key" if m[1] else ""}>{"<i>★</i>" if m[1] else ""}{esc(m[2])}'
+                f'{f" <b>{m[3]}</b>" if m[3] else ""}</li>')
+    return out
 
 
-def render(d, hist):
+def movers(d, hist):
+    """誰變熱、誰變冷：每個有變動的族群一張小長條圖"""
+    if len(hist) < 2:
+        return ""
+    prev, now = hist[-2][1], hist[-1][1]
+    ch = sorted(((now[n] - prev[n], n) for n in now if n in prev), key=lambda x: (-x[0], x[1]))
+    moved = [c for c in ch if c[0]] + [(None, n) for n in now if n not in prev]
+    same = [n for c, n in ch if not c]
+    cards = ""
+    for c, n in moved:
+        label, cls = ("新加入", "up") if c is None else (f"升 {c} 級", "up") if c > 0 else (f"降 {-c} 級", "down")
+        vals = [h.get(n) for _, h in hist]
+        bars = "".join(f'<i class="{"now" if k == len(vals) - 1 else ""}" style="--v:{v or 0};--k:{k}"><b>{md(hist[k][0])}</b></i>'
+                       for k, v in enumerate(vals))
+        cards += (f'<li class={cls}><div><strong>{soft(n)}</strong><span>{label}</span></div>'
+                  f'<p class=bars role=img aria-label="熱度：{"、".join(f"{md(k)} {h.get(n) or "無資料"}" for k, h in hist)}">{bars}</p></li>')
+    tail = f'<p class=same><b>沒變的：</b>{"、".join(map(esc, same))}</p>' if same else ""
+    body = f"<ul class=movers>{cards}</ul>" if cards else "<p>這次每個族群的熱度都跟上次一樣。</p>"
+    return (f'<section class=block data-seen><h2>🌡️ 誰變熱，誰變冷</h2><p class=note>{md(hist[-1][0])} 跟 {md(hist[-2][0])} 比。'
+            f"長條越高越熱，最高 3 級。</p>{body}{tail}</section>")
+
+
+def groups_page(d, hist):
     prev = hist[-2][1] if len(hist) > 1 else {}
     items = {k: [] for k, _, _ in TIERS}
     for g in d["groups"]:
         p = prev.get(g["name"])
-        mv = "新加入" if p is None else "升溫" if g["heat"] > p else "降溫" if g["heat"] < p else "持平"
+        mv = "新加入" if p is None else "熱度升溫" if g["heat"] > p else "熱度降溫" if g["heat"] < p else "熱度持平"
         view = f'<div class=view><h4>Mark 的看法</h4><p>{esc(g["view"])}</p></div>' if g["view"] else ""
-        more = f'<p class=more><a href="{esc(g["url"])}">看這個產業的介紹</a></p>' if g["url"] else ""
+        more = f'<p class=more><a href="{esc(g["url"])}">看這個產業的詳細頁</a></p>' if g["url"] else ""
         body = (f'<p class=why>{esc(g["why"])}</p><ul class=stk>{stocks(g["stocks"])}</ul>{view}<dl>'
                 f'<div><dt>法人動向</dt><dd>{esc(g["flow"])}</dd></div><div><dt>風險</dt><dd>{esc(g["risk"])}</dd></div>'
                 f'<div><dt>觀察重點</dt><dd>{esc(g["watch"])}</dd></div></dl>{more}')
-        items[tier(g)].append((g["name"], f"{mv if mv == '新加入' else '熱度' + mv}，{g['stage']}", body))
+        items[g["tier"]].append((g["name"], f'{mv}，{g["stage"]}', body))
     for w in d["watch"]:
         items["d"].append((w[0], "觀察名單", f"<p class=why>{esc(w[2])}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>"))
-    board, n, order = "", 0, []
+    board, n = "", 0
     for k, label, _ in TIERS:
         tiles = panels = ""
         for name, sub, body in items[k]:
-            order.append(name)
             tiles += (f'<button class=tile style="--i:{n}" aria-expanded=false aria-controls=g{n}>'
-                      f'<span>{soft(name)}</span><small>{esc(sub)}</small></button>')
-            panels += f'<article class=panel id=g{n}><h3>{esc(name)}</h3>{body}</article>'
+                      f"<span>{soft(name)}</span><small>{esc(sub)}</small></button>")
+            panels += f"<article class=panel id=g{n}><h3>{esc(name)}</h3>{body}</article>"
             n += 1
-        tiles = tiles or "<p class=none>這次沒有</p>"
-        board += (f'<section class="tier {k}" aria-label="{label}"><h2>{label}</h2>'
-                  f'<div class=tiles>{tiles}</div><div class=panels>{panels}</div></section>')
-    names = order + [x for _, h in reversed(hist) for x in h if x not in order]
-    names = list(dict.fromkeys(names))
-    heads = "".join(f"<th scope=col>{md(k)}</th>" for k, _ in hist)
-    rows = ""
-    for name in names:
-        tds = "".join(f'<td><i class=h{h.get(name, 0)} style="--c:{c}">{h.get(name) or "–"}</i></td>' for c, (_, h) in enumerate(hist))
-        rows += f"<tr><th scope=row>{soft(name)}</th>{tds}</tr>"
+        board += (f'<section class="tier {k}" aria-label="{label}"><h2>{label}</h2><div class=tiles>{tiles or "<p class=none>這次沒有</p>"}</div>'
+                  f"<div class=panels>{panels}</div></section>")
     pts = "".join(f"<p><b>{esc(a)}</b>：{esc(b)}</p>" for a, b in d["cards"])
+    bg = "".join(f"<p>{esc(s.strip())}。</p>" for p in d["bg"] for s in p.rstrip("。").split("。") if s.strip())
     how = "".join(f"<p><b>{label}</b>：{esc(t)}</p>" for _, label, t in TIERS)
-    rules = "".join(f"<h3>{esc(t)}</h3>" if k == "h" else f"<p>{esc(t)}</p>" for k, t in d["rules"])
-    src = "".join(f'<li><a href="{esc(u)}">{esc(t)}</a></li>' for t, u in d["sources"])
-    bg = "".join(f"<p>{esc(s.strip())}。</p>" for p in d["background"] for s in p.rstrip("。").split("。") if s.strip())
-    v = {"HEADLINE": esc(d["headline"]), "DATE": d["date"].replace("-", "/"), "DAY": md(d["date"]), "OLD": OLD, "BOARD": board,
-         "HEADS": heads, "ROWS": rows, "POINTS": pts, "HOW": how, "RULES": rules, "SOURCES": src, "BG": bg}
-    page = (ROOT / "template.html").read_text("utf-8")
-    page = re.sub(r"\{\{(\w+)\}\}", lambda m: v[m[1]], page)
-    out = ROOT / "site/groups"
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(page, "utf-8")
+    how += "".join(f"<h3>{esc(t)}</h3>" if k == "h3" else f"<p>{esc(t)}</p>" for k, t in d["rules"])
+    body = (board + "<p class=note>依題材熱度和位階分類，不是漲幅排名，也不是投資建議。</p>" + movers(d, hist) +
+            f"<div class=folds><details><summary>📌 本週重點與盤勢</summary>{pts}{bg}</details>"
+            f"<details><summary>📏 怎麼分強弱</summary>{how}</details></div>")
+    page("groups/", "族群強弱", d["headline"], body, top("這週誰強誰弱", f"資料到 {md(d['date'])} 收盤。點一格看原因。"),
+         d["sources"], f"資料日期 {d['date'].replace('-', '/')}。")
 
+
+def tier_of(d, key):
+    """用關鍵字找族群，回傳 (名稱, 層級代號, 層級名稱)"""
+    if key:
+        label = {k: v for k, v, _ in TIERS}
+        for g in d["groups"]:
+            if key in g["name"]:
+                return g["name"], g["tier"], label[g["tier"]]
+        for w in d["watch"]:
+            if key in w[0]:
+                return w[0], "d", label["d"]
+    return None
+
+
+# ---------- 產業頁 ----------
+NUM = re.compile(r"(?<![\d/])([+-]?\d[\d,.]*(?:[–～-]\d[\d,.]*%?)?\s*(?:%|兆元|億美元|億元|美元|億個|萬個|元|倍)|(?<![\d/])[+-]?\d[\d,.]*%)")
+
+
+def numbers(h):
+    return "".join(p if p.startswith("<") else NUM.sub(r"<em>\1</em>", p) for p in re.split(r"(<[^>]+>)", h))
+
+
+def chain(cur):
+    out = ""
+    for k, (name, short, _) in INDUSTRY.items():
+        if short:
+            out += f'<li><a href="{{R}}industry/{k}/"{" aria-current=page" if k == cur else ""}>{soft(short)}</a></li>'
+    return f'<nav class=chain aria-label="AI 供應鏈"><ol>{out}</ol></nav>'
+
+
+def industry_page(k, d):
+    name, _, key = INDUSTRY[k]
+    sub, secs = load(k)
+    intro = body = src = latest = ""
+    nums = ""
+    for title, els in secs:
+        if "在做什麼" in title or "是什麼" in title:
+            intro = "".join(f"<p class=intro>{inner(e)}</p>" for e in els)
+        elif "供應鏈的位置" in title:
+            continue  # 上方的供應鏈選單就是這一段
+        elif "關鍵數字" in title:
+            nums = f'<section class=block><h2>{esc(title)}</h2><ul class="cells num">' + "".join(
+                f"<li>{numbers(inner(e))}</li>" for e in els) + "</ul></section>"
+        elif "重點公司" in title:
+            li = ""
+            for e in els:
+                a, _, b = text(e).lstrip("・").partition("：")
+                a = re.sub(r"（(\d{4,6})）", r" <b>\1</b>", soft(a))
+                li += f"<li><strong>{a}</strong><p>{esc(b)}</p></li>"
+            body += f'<section class=block><h2>{esc(title)}</h2><ul class="cells co">{li}</ul></section>'
+        elif "最新動態" in title:
+            weeks = []
+            for e in els:
+                if e.name == "h3":
+                    weeks.append((text(e), []))
+                elif weeks:
+                    weeks[-1][1].append(e)
+            if weeks:
+                latest = text(weeks[0][1][0]).lstrip("・") if weeks[0][1] else ""
+                body += f"<section class=block><h2>{esc(title)}</h2>"
+                for i, (w, ls) in enumerate(weeks):
+                    ul = "<ul class=news>" + "".join(f"<li>{numbers(inner(x))}</li>" for x in ls) + "</ul>"
+                    w = esc(re.sub(r"^\d{4}/", "", w))
+                    body += f"<h3 class=week>{w}</h3>{ul}" if i == 0 else f"<details><summary>{w}</summary>{ul}</details>"
+                body += "</section>"
+        elif "風險" in title:
+            body += f'<section class=block><h2>{esc(title)}</h2><ul class="cells risk">' + "".join(
+                f"<li>{inner(e)}</li>" for e in els) + "</ul></section>"
+        elif "資料來源" in title:
+            src = links(els)
+        else:
+            li = ""
+            for e in els:
+                h = re.sub(r"（看「[^」]+」頁）|（本頁）", "", text(e).lstrip("・"))
+                a, _, b = h.partition("：")
+                li += f"<li><strong>{esc(a)}</strong><p>{esc(b)}</p></li>"
+            body += f'<section class=block><h2>{esc(title)}</h2><ul class="cells co">{li}</ul></section>'
+    if not nums or not intro:
+        raise SystemExit(f"{name} 的文件缺少必要段落，停止更新")
+    t = tier_of(d, key)
+    badge = (f'<a class="badge {t[1]}" href="{{R}}groups/#{slug(t[0])}">族群強弱：<b>{t[2]}</b></a>') if t else ""
+    page(f"industry/{k}/", name, re.sub("<[^>]+>", "", intro)[:90], nums + body,
+         chain(k) + f"<div class=top><h1>{esc(name)}</h1>{badge}</div>{intro}", src, "最後更新 " + day(sub).replace("-", "/") + "。")
+    return re.sub("<[^>]+>", "", intro), latest
+
+
+def industry_index(info, d):
+    li = ""
+    for k, (name, _, key) in INDUSTRY.items():
+        t = tier_of(d, key)
+        li += (f'<li><a class="card {t[1] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
+               f'{f"<span>{t[2]}</span>" if t else ""}<p>{esc(info[k][1])}</p></a></li>')
+    page("industry/", "產業", "半導體、記憶體、載板、AI 伺服器、散熱、電源、光通訊、費半，每週六更新。", f"<ul class=cards>{li}</ul>",
+         chain("") + top("八個產業", "每格是最新一則動態，點進去看數字、公司和風險。每週六更新。"))
+
+
+# ---------- 產業地圖 ----------
+def map_page(d):
+    body = ""
+    for s in json.loads((ROOT / "map.json").read_text("utf-8"))["steps"]:
+        li = ""
+        for b in s["boxes"]:
+            key = {"PCB／載板": "載板", "記憶體": "記憶體", "AI 電源／散熱": "散熱", "光通訊／矽光子": "光通訊"}.get(b["group"])
+            t = tier_of(d, key)
+            it = "".join(f"<p>{esc(a)} <b>{c}</b>{f' <small>{esc(n)}</small>' if n else ''}</p>" for a, c, n in b["items"])
+            to = {"IC 設計／ASIC": "semi", "晶圓代工": "semi", "先進封裝／測試": "semi", "AI 伺服器組裝（ODM）": "server"}.get(b["title"])
+            href = f"{{R}}groups/#{slug(t[0])}" if t else f"{{R}}industry/{to}/" if to else "{R}groups/"
+            li += (f'<li><a class="card {t[1] if t else ""}" href="{href}"><strong>{soft(b["title"])}</strong>'
+                   f'{f"<span>{t[2]}</span>" if t else ""}<p class=ds>{esc(b["desc"])}</p><div class=it>{it}</div></a></li>')
+        body += (f'<section class="block step"><h2>{esc(s["title"])}</h2>{f"<p class=note>{esc(s["note"])}</p>" if s["note"] else ""}'
+                 f'<ul class="cards three">{li}</ul></section>')
+    key = "".join(f'<span class="card {k}">{v}</span>' for k, v, _ in TIERS)
+    body += "<p class=note>數字是台股代號，每格只列代表公司，不是全部；同一家公司可能出現在不只一格。</p>"
+    page("map/", "AI 供應鏈產業地圖", "一台 AI 伺服器從晶片到雲端，台灣公司在哪些環節，現在哪一段最熱。", body,
+         top("AI 供應鏈產業地圖", "顏色是目前的族群強弱，點一格看原因。") + f"<p class=legend>{key}<span class=card>沒有追蹤</span></p>")
+
+
+# ---------- 重要日子、名詞 ----------
+def calendar_events():
+    sub, secs = load("calendar")
+    ev = []
+    for title, els in secs:
+        y = re.search(r"(\d{4}) ?年", title)
+        for e in els if y else []:
+            when, _, what = text(e).lstrip("・").partition("：")
+            ds = ["%s-%02d-%02d" % (y[1], int(a), int(b)) for a, b in re.findall(r"(?:^|、)(\d{1,2})/(\d{1,2})", when)]
+            ev.append((when, what, ds))
+    return sub, secs, ev
+
+
+def calendar_page():
+    sub, secs, ev = calendar_events()
+    body = src = ""
+    for title, els in secs:
+        if "資料來源" in title:
+            src = links(els)
+            continue
+        li = ""
+        for e in els:
+            when, sep, what = text(e).lstrip("・").partition("：")
+            ds = next((x[2] for x in ev if x[0] == when and x[1] == what), [])
+            li += (f'<li data-d="{",".join(ds)}"><strong>{esc(when if sep else "")}</strong><p>{esc(what or when)}</p><span class=left></span></li>')
+        body += f"<section class=block><h2>{esc(title)}</h2><ul class=dates>{li}</ul></section>"
+    if not any(x[2] for x in ev):
+        raise SystemExit("重要日子的文件讀不到日期，停止更新")
+    page("calendar/", "重要日子", "台積電法說會、聯準會利率會議、台股休市日，看還有幾天。", '<div id=next hidden></div>' + body,
+         top("重要日子", "日期以官方公告為準。"), src, "最後更新 " + day(sub).replace("-", "/") + "。")
+
+
+def glossary_page():
+    sub, secs = load("glossary")
+    chips = body = ""
+    for i, (title, els) in enumerate(secs):
+        t = re.sub(r"^\W+", "", title)
+        chips += f"<a href=#s{i}>{esc(t)}</a>"
+        li = ""
+        for e in els:
+            a, _, b = text(e).lstrip("・").partition("：")
+            li += f"<div><dt>{soft(a)}</dt><dd>{esc(b)}</dd></div>"
+        body += f"<section class=block id=s{i}><h2>{esc(title)}</h2><dl class=terms>{li}</dl></section>"
+    find = ('<div class=find><label for=q>找名詞</label><input id=q type=search placeholder="例如 CoWoS、除息" autocomplete=off>'
+            '<p id=qn aria-live=polite></p></div>')
+    page("glossary/", "名詞小辭典", "看不懂的財經和半導體名詞，用白話解釋。", body,
+         top("名詞小辭典", "看不懂的詞來這裡查。") + find + f"<nav class=chips aria-label=分類>{chips}</nav>")
+
+
+# ---------- 首頁 ----------
+ARROW = {"↑": ("up", "上漲"), "→": ("flat", "持平"), "↓": ("down", "下跌")}
+
+
+def home(d, info):
+    sub, secs = load("daily")
+    entries, recap, past = [], None, ""
+    for title, els in secs:
+        if "過去的週回顧" in title:
+            past = "".join(f"<h3>{esc(text(e))}</h3>" if e.name == "h3" else f"<p>{e.decode_contents()}</p>" for e in els)
+        elif "本週回顧" in title:
+            recap = (title, els)
+        elif "盤前" in title:
+            x = dict(date=day(title), title=title, head="", lines=[], more=[], src="")
+            for e in els:
+                t = text(e)
+                m = re.match(r"(.+?) ?([↑→↓])：(.*)", t)
+                if t.startswith("📌"):
+                    x["head"] = t.lstrip("📌 ")
+                elif t.startswith("來源"):
+                    x["src"] = inner(e)
+                elif m:
+                    x["lines"].append((m[1], m[2], m[3]))
+                else:
+                    x["more"].append(t.split("：", 1) if "：" in t else ["", t])
+            m = re.search(r"(\d{1,2}/\d{1,2}) ?(?:早盤|收|盤)", x["lines"][0][2]) if x["lines"] else None
+            x["trade"] = m[1] if m else md(x["date"])  # 箭頭說的是哪個交易日
+            entries.append(x)
+    if not entries or len(entries[0]["lines"]) < 4 or not entries[0]["date"]:
+        raise SystemExit("每日產業觀察格式和預期不同，停止更新")
+    e = entries[0]
+    tiles = ""
+    for i, (a, ar, t) in enumerate(e["lines"]):
+        pct = re.search(r"[（(]([+-][\d.]+%)", t) if i == 0 else None
+        tiles += (f'<li class="mk {ARROW[ar][0]}" style="--i:{i}"><strong>{soft(a)}</strong><span class=ar aria-label="{ARROW[ar][1]}">'
+                  f'{pct[1] if pct else ar}</span><p>{esc(t)}</p></li>')
+    more = "".join(f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in e["more"])
+    head = (f"<div class=top><h1>{esc(e['head'] or '今天盤前')}</h1><p>{md(e['date'])} 盤前整理，箭頭是前一個交易日的表現。</p></div>")
+    body = f"<ul class=market>{tiles}</ul><div class=today>{more}<p class=note>{e['src']}</p></div>"
+    # 這幾天
+    days = list(reversed(entries[:5]))
+    names = [a for a, _, _ in e["lines"]]
+    th = "".join(f"<th scope=col>{x['trade']}</th>" for x in days)
+    tr = ""
+    for a in names:
+        td = ""
+        for x in days:
+            hit = next((ar for n, ar, _ in x["lines"] if n == a), None)
+            td += f'<td><i class="{ARROW[hit][0]}">{hit}</i></td>' if hit else "<td><i>–</i></td>"
+        tr += f"<tr><th scope=row>{soft(a)}</th>{td}</tr>"
+    old = "".join(f"<details><summary>{md(x['date'])} 盤前　{esc(x['head'] or '大盤 ' + x['lines'][0][1])}</summary>" + "".join(
+        f"<p><b>{esc(a)} {ar}</b>：{esc(t)}</p>" for a, ar, t in x["lines"]) + "".join(
+        f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in x["more"]) + (f"<p class=note>{x['src']}</p>" if x["src"] else "") + "</details>"
+        for x in entries[1:])
+    # 族群
+    names_t = {k: [g["name"] for g in d["groups"] if g["tier"] == k] for k, _, _ in TIERS}
+    names_t["d"] += [w[0] for w in d["watch"]]
+    strip = "".join(f'<li class="card {k}"><b>{label}</b>' + ("".join(
+        f'<a href="{{R}}groups/#{slug(n)}">{soft(n)}</a>' for n in names_t[k]) or "<i>這次沒有</i>") + "</li>" for k, label, _ in TIERS)
+    body += (f"<section class=block><h2>🔥 族群強弱</h2><p class=note>資料到 {md(d['date'])} 收盤，每週五更新。</p><ul class=strip>{strip}</ul></section>"
+             f"<section class=block><h2>📈 這幾天的漲跌</h2><div class=scroll><table class=days><thead><tr><td></td>{th}</tr></thead><tbody>{tr}</tbody></table></div>"
+             f"<div class=folds>{old}</div></section>")
+    if recap:
+        dl = ""
+        rs = ""
+        for x in recap[1]:
+            t = text(x)
+            if t.startswith("來源"):
+                rs = f"<p class=note>{inner(x)}</p>"
+            elif "：" in t and "族群追蹤" not in t[:8]:
+                a, b = t.split("：", 1)
+                dl += f"<li><strong>{esc(a)}</strong><p>{numbers(esc(b))}</p></li>"
+        body += f'<section class=block><h2>{esc(recap[0])}</h2><ul class="cells num recap">{dl}</ul>{rs}</section>'
+    if past:
+        body += f"<div class=folds><details><summary>🗂️ 過去的週回顧</summary>{past}</details></div>"
+    ev = [(ds, a, b) for a, b, ds in calendar_events()[2] if ds]
+    data = json.dumps([[x, a, b] for ds, a, b in ev for x in ds], ensure_ascii=False).replace("<", "\\u003c")
+    body += (f'<section class=block id=soon hidden><h2>📅 接下來的日子</h2><ul class=dates></ul><p class=more><a href="{{R}}calendar/">看全部日子</a></p>'
+             f"<script type=application/json>{data}</script></section>")
+    page("", "Mark 的產業觀察", e["head"] or "台股產業學習筆記", body, head, "", "最後更新 " + day(sub).replace("-", "/") + "。")
+
+
+LAYOUT = (ROOT / "layout.html").read_text("utf-8")
+VER = str(abs(sum(b * (i % 997 + 1) for f in ("style.css", "app.js") for i, b in enumerate((ROOT / "site/assets" / f).read_bytes()))) % 10**8)
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        src = pathlib.Path(sys.argv[1]).read_text("utf-8")
-    else:
-        req = urllib.request.Request(DOC, headers={"User-Agent": "Mozilla/5.0 (mark-industry-notes)"})
-        src = urllib.request.urlopen(req, timeout=60).read().decode("utf-8")
-    data = parse(src)
-    render(data, history(data))
-    print("完成：", data["date"], len(data["groups"]), "個族群")
+    data = read_groups()
+    hist = history(data)
+    groups_page(data, hist)
+    info = {k: industry_page(k, data) for k in INDUSTRY}
+    industry_index(info, data)
+    map_page(data)
+    calendar_page()
+    glossary_page()
+    home(data, info)
+    print("完成：族群資料", data["date"], "，共", len(list((ROOT / "site").rglob("index.html"))), "頁")

@@ -2,6 +2,7 @@ name: 更新網站
 on:
   schedule:
     - cron: "23 */2 * * *"
+    - cron: "11 0 * * 1-5"
   push:
     branches: [main]
   workflow_dispatch:
@@ -40,3 +41,5 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: deploy
         if: steps.save.outputs.changed == 'true' || github.event_name != 'schedule'
+      - name: 有文件沒抓到就通知
+        run: "if [ -f data/failed.txt ]; then echo 沒抓到：; cat data/failed.txt; exit 1; fi"

@@ -221,8 +221,8 @@ def fair(lv, rt, pool, k):
 
 def tier_name(score, ex5, ex20):
     t = next((k for v, k in LEVELS if score >= v), "d")
-    if t == "a" and not (ex5 > 0 and ex20 > 0):  # 5 天和 20 天都贏一般股票，才能叫最強
-        return "b"
+    if t in "ab" and not (ex5 > 0 and ex20 > 0):  # 5 天和 20 天都贏一般股票，才能叫最強或偏強
+        return "c"
     if t == "d" and not (ex5 < 0 and ex20 < 0):  # 兩段都輸，才能叫最弱
         return "c"
     return t

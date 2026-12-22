@@ -11,11 +11,15 @@ esc = html.escape
 HEAD = ["族群", "為什麼熱", "代表股", "法人動向", "熱度", "位階", "風險", "觀察重點", "Mark 的看法"]
 STAGES = ("剛起漲", "漲多整理", "回檔中")
 # 代號: (頁面名稱, 供應鏈上的短名, 對應族群追蹤表的關鍵字)
-INDUSTRY = {"semi": ("半導體", "晶片", None), "memory": ("記憶體", "記憶體", "記憶體"),
-            "pcb": ("ABF 載板與 PCB", "載板／PCB", "載板"), "cooling": ("散熱", "散熱", "散熱"),
-            "power": ("電源", "電源", "電源"), "optical": ("光通訊", "光通訊", "光通訊"),
-            "server": ("AI 伺服器", "伺服器組裝", None), "sox": ("費半", "", None),
+INDUSTRY = {"asic": ("IC 設計／ASIC", "IC 設計", None), "semi": ("半導體", "晶圓代工", None), "osat": ("先進封裝／測試", "封裝測試", None),
+            "memory": ("記憶體", "記憶體", "記憶體"), "pcb": ("ABF 載板與 PCB", "載板／PCB", "載板"), "cooling": ("散熱", "散熱", "散熱"),
+            "power": ("電源", "電源", "電源"), "optical": ("光通訊", "光通訊", "光通訊"), "passive": ("被動元件", "被動元件", None),
+            "connector": ("連接器", "連接器", None), "chassis": ("機殼／滑軌", "機殼滑軌", None),
+            "server": ("AI 伺服器", "伺服器組裝", None), "cloud": ("雲端大廠", "雲端大廠", None), "sox": ("費半", "", None),
             "robot": ("機器人", "", "機器人"), "security": ("資安", "", "資安"), "leo": ("低軌衛星", "", "低軌衛星"), "drone": ("無人機", "", "無人機")}
+STEPS = [("🧠 第一步：做出 AI 晶片", ("asic", "semi", "osat", "sox")),
+         ("🔩 第二步：伺服器裡的零組件", ("memory", "pcb", "cooling", "power", "optical", "passive", "connector", "chassis")),
+         ("🖥️ 第三步：組裝和雲端客戶", ("server", "cloud")), ("🚀 其他熱門題材", ("robot", "security", "leo", "drone"))]
 THEME = ("robot", "security", "leo", "drone")  # 不在 AI 伺服器供應鏈上的題材，產業頁分開放
 OLD = {"族群追蹤": "groups/", "半導體": "industry/semi/", "記憶體": "industry/memory/", "abf載板與pcb": "industry/pcb/",
        "費半": "industry/sox/", "ai伺服器": "industry/server/", "ai伺服器/散熱": "industry/cooling/", "ai伺服器/電源": "industry/power/",
@@ -233,7 +237,7 @@ def chain(cur):
     out = ""
     for k, (name, short, _) in INDUSTRY.items():
         if short:
-            out += f'<li><a href="{{R}}industry/{k}/"{" aria-current=page" if k == cur else ""}>{soft(short)}</a></li>'
+            out += f'<li{" class=next" if k in ("memory", "server") else ""}><a href="{{R}}industry/{k}/"{" aria-current=page" if k == cur else ""}>{soft(short)}</a></li>'
     return f'<nav class=chain aria-label="AI 供應鏈"><ol>{out}</ol></nav>'
 
 
@@ -294,19 +298,17 @@ def industry_page(k, d):
 
 
 def industry_index(info, d):
-    li, them = "", ""
-    for k, (name, _, key) in INDUSTRY.items():
-        t = tier_of(d, key)
-        card = (f'<li><a class="card {t[1] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
-               f'{f"<span>{t[2]}</span>" if t else ""}<p>{esc(info[k][1])}</p></a></li>')
-        if k in THEME:
-            them += card
-        else:
-            li += card
-    page("industry/", "產業", "半導體、記憶體、AI 伺服器、散熱、機器人、資安、低軌衛星、無人機等 12 個產業，每週六更新。",
-         f"<section class=block><h2>🖥️ AI 供應鏈</h2><ul class=cards>{li}</ul></section>"
-         f"<section class=block><h2>🚀 其他熱門題材</h2><ul class=cards>{them}</ul></section>",
-         chain("") + top("十二個產業", "每格是最新一則動態，點進去看數字、公司和風險。每週六更新。"))
+    body = ""
+    for title, keys in STEPS:
+        li = ""
+        for k in keys:
+            name, _, key = INDUSTRY[k]
+            t = tier_of(d, key)
+            li += (f'<li><a class="card {t[1] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
+                   f'{f"<span>{t[2]}</span>" if t else ""}<p>{esc(info[k][1])}</p></a></li>')
+        body += f'<section class=block><h2>{title}</h2><ul class="cards{" two" if len(keys) == 2 else ""}">{li}</ul></section>'
+    page("industry/", "產業", f"從 IC 設計、記憶體、散熱到雲端大廠，再加機器人、資安、低軌衛星、無人機，共 {len(INDUSTRY)} 個產業，每週六更新。",
+         body, top(f"{len(INDUSTRY)} 個產業", "每格是最新一則動態，點進去看數字、公司和風險。每週六更新。"))
 
 
 # ---------- 產業地圖 ----------
@@ -318,7 +320,8 @@ def map_page(d):
             key = {"PCB／載板": "載板", "記憶體": "記憶體", "AI 電源／散熱": "散熱", "光通訊／矽光子": "光通訊"}.get(b["group"])
             t = tier_of(d, key)
             it = "".join(f"<p>{esc(a)} <b>{c}</b>{f' <small>{esc(n)}</small>' if n else ''}</p>" for a, c, n in b["items"])
-            to = {"IC 設計／ASIC": "semi", "晶圓代工": "semi", "先進封裝／測試": "semi", "AI 伺服器組裝（ODM）": "server"}.get(b["title"])
+            to = {"IC 設計／ASIC": "asic", "晶圓代工": "semi", "先進封裝／測試": "osat", "被動元件（MLCC）": "passive", "連接器": "connector",
+                  "機殼／滑軌": "chassis", "AI 伺服器組裝（ODM）": "server", "雲端資料中心（客戶）": "cloud"}.get(b["title"])
             href = f"{{R}}groups/#{slug(t[0])}" if t else f"{{R}}industry/{to}/" if to else "{R}groups/"
             li += (f'<li><a class="card {t[1] if t else ""}" href="{href}"><strong>{soft(b["title"])}</strong>'
                    f'{f"<span>{t[2]}</span>" if t else ""}<p class=ds>{esc(b["desc"])}</p><div class=it>{it}</div></a></li>')
@@ -327,7 +330,7 @@ def map_page(d):
     key = "".join(f'<span class="card {k}">{v}</span>' for k, v, _ in TIERS)
     body += "<p class=note>數字是台股代號，每格只列代表公司，不是全部；同一家公司可能出現在不只一格。</p>"
     page("map/", "AI 供應鏈產業地圖", "一台 AI 伺服器從晶片到雲端，台灣公司在哪些環節，現在哪一段最熱。", body,
-         top("AI 供應鏈產業地圖", "顏色是目前的族群強弱，點一格看原因。") + f"<p class=legend>{key}<span class=card>沒有追蹤</span></p>")
+         top("AI 供應鏈產業地圖", "顏色是目前的族群強弱，有顏色的點進去看強弱原因，其他的看產業頁。") + f"<p class=legend>{key}<span class=card>沒有追蹤</span></p>")
 
 
 # ---------- 重要日子、名詞 ----------

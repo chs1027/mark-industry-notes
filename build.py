@@ -202,7 +202,7 @@ def flow(g, st):
     """★ 指標股的外資、投信 5 天買賣超；還沒抓到就用文件寫的"""
     inst = (g["st"] or {}).get("inst")
     if not inst:
-        return f"<dd>{esc(g['flow'])}</dd>"
+        return f"<dd>{'官方資料這次沒抓到，下次更新再補。' if g['flow'].strip() == '看網站' else esc(g['flow'])}</dd>"
     names = {m[2]: m[1] for m in re.finditer(r"([^、★\s][^、★]*?)\s*(\d{4})", g["stocks"])}
     return f"<dd>{md(st['since'])}～{md(st['date'])} 合計：" + "；".join(
         f"{esc(names.get(c, c))} 外資{lots(a)}、投信{lots(t)}" for c, (a, t) in inst.items()) + "。</dd>"

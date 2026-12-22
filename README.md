@@ -4,7 +4,7 @@
 
 - `build.py`：抓文件、檢查格式、產生網頁
 - `template.html`：頁面結構
-- `site/assets/`：顏色、版面（style.css）和動畫（app.js）
+- `site/assets/`：顏色、版面（style.css）和互動（app.js）
 - `data/history/`：每次更新的族群熱度紀錄
 
 內容僅供學習參考，非投資建議。

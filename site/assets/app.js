@@ -1,29 +1,29 @@
-const items = document.querySelectorAll('.rv, .board a');
+const tiles = [...document.querySelectorAll('.tile')];
+const panelOf = t => document.getElementById(t.getAttribute('aria-controls'));
+
+function open(tile) {
+  const same = !tile || tile.getAttribute('aria-expanded') === 'true';
+  tiles.forEach(t => { t.setAttribute('aria-expanded', 'false'); panelOf(t).classList.remove('open'); });
+  if (same) return history.replaceState(null, '', location.pathname);
+  tile.setAttribute('aria-expanded', 'true');
+  const panel = panelOf(tile);
+  panel.classList.add('open');
+  history.replaceState(null, '', '#' + encodeURIComponent(panel.querySelector('h3').textContent));
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  panel.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+}
+tiles.forEach(t => t.addEventListener('click', () => open(t)));
+
+let wanted = '';
+try { wanted = decodeURIComponent(location.hash.slice(1)); } catch {}
+if (wanted) {
+  const hit = tiles.find(t => panelOf(t).querySelector('h3').textContent === wanted);
+  if (hit) open(hit);
+}
+
+const hist = document.querySelector('.hist');
 if ('IntersectionObserver' in window) {
-  const io = new IntersectionObserver(list => list.forEach(e => {
-    if (e.isIntersecting) { e.target.classList.add('in-view'); io.unobserve(e.target); }
-  }), { rootMargin: '0px 0px -8% 0px' });
-  items.forEach(el => io.observe(el));
-} else items.forEach(el => el.classList.add('in-view'));
-
-const prog = document.getElementById('prog');
-let busy = false;
-const paint = () => {
-  const max = document.documentElement.scrollHeight - innerHeight;
-  prog.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
-  busy = false;
-};
-addEventListener('scroll', () => { if (!busy) { busy = true; requestAnimationFrame(paint); } }, { passive: true });
-
-const buttons = document.querySelectorAll('[data-f]');
-const filter = key => {
-  buttons.forEach(b => b.setAttribute('aria-pressed', b.dataset.f === key));
-  document.querySelectorAll('.card').forEach(c => { c.hidden = key !== 'all' && c.dataset.stage !== key; });
-};
-buttons.forEach(b => b.addEventListener('click', () => filter(b.dataset.f)));
-document.querySelectorAll('.board a').forEach(a => a.addEventListener('click', () => {
-  filter('all');
-  const card = document.querySelector(a.getAttribute('href'));
-  card.classList.add('in-view');
-  card.querySelector('details').open = true;
-}));
+  new IntersectionObserver((list, io) => list.forEach(e => {
+    if (e.isIntersecting) { hist.classList.add('seen'); io.disconnect(); }
+  }), { threshold: .25 }).observe(hist);
+} else hist.classList.add('seen');

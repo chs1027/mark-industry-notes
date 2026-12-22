@@ -84,14 +84,35 @@ def parse(src):
 
 def history(d):
     folder = ROOT / "data/history"
-    (folder / f"{d['date']}.json").write_text(
-        json.dumps({g["name"]: g["heat"] for g in d["groups"]}, ensure_ascii=False, indent=1) + "\n", "utf-8")
+    now = {g["name"]: g["heat"] for g in d["groups"]}
+    for w in d["watch"]:  # 移入觀察名單那一次，熱度是 1
+        if w[1].replace("/", "-") == d["date"]:
+            now.setdefault(w[0], 1)
+    (folder / f"{d['date']}.json").write_text(json.dumps(now, ensure_ascii=False, indent=1) + "\n", "utf-8")
     files = [f for f in sorted(folder.glob("*.json")) if f.stem <= d["date"]][-8:]
     return [(f.stem, json.loads(f.read_text("utf-8"))) for f in files]
 
 
+TIERS = [("a", "最強", "🔥🔥🔥，而且剛起漲"), ("b", "偏強", "🔥🔥🔥 但回檔中或漲多整理；或 🔥🔥 而且剛起漲"),
+         ("c", "普通", "其他 🔥🔥"), ("d", "最弱", "只有 🔥，或已移到觀察名單")]
+
+
+def tier(g):
+    up = g["stage"] == "剛起漲"
+    if g["heat"] == 3:
+        return "a" if up else "b"
+    if g["heat"] == 2:
+        return "b" if up else "c"
+    return "d"
+
+
 def md(iso):
     return "%d/%d" % (int(iso[5:7]), int(iso[8:]))
+
+
+def soft(name):
+    """讓長名稱在「／」後面換行"""
+    return esc(name).replace("／", "／<wbr>").replace("：", "：<wbr>")
 
 
 def stocks(s):
@@ -104,39 +125,45 @@ def stocks(s):
 
 
 def render(d, hist):
-    order = sorted(range(len(d["groups"])), key=lambda i: -d["groups"][i]["heat"])
-    board, cards = "", ""
-    for n, i in enumerate(order):
-        g = d["groups"][i]
-        past = [(md(k), v.get(g["name"])) for k, v in hist]
-        prev = past[-2][1] if len(past) > 1 else None
-        move = ("new", "新加入") if prev is None else ("same", "持平") if prev == g["heat"] else \
-               ("hot", "升溫") if g["heat"] > prev else ("cool", "降溫")
-        bar = "".join(f'<i class="{"on" if k < g["heat"] else ""}" style="--k:{k}"></i>' for k in range(3))
-        board += (f'<li><a href="#g{i}" style="--n:{n}"><span class=bn>{esc(g["name"])}</span>'
-                  f'<span class=bar role=img aria-label="熱度 {g["heat"]}，滿分 3">{bar}</span>'
-                  f'<span class="mv {move[0]}">{move[1]}</span>'
-                  f'<span class="st {STAGE[g["stage"]]}">{esc(g["stage"])}</span></a></li>')
-        trend = "".join(f'<li><span>{"🔥" * v if v else "—"}</span><small>{k}</small></li>' for k, v in past)
-        name = f'<a href="{esc(g["url"])}">{esc(g["name"])}</a>' if g["url"] else esc(g["name"])
+    prev = hist[-2][1] if len(hist) > 1 else {}
+    items = {k: [] for k, _, _ in TIERS}
+    for g in d["groups"]:
+        p = prev.get(g["name"])
+        mv = "新加入" if p is None else "升溫" if g["heat"] > p else "降溫" if g["heat"] < p else "持平"
         view = f'<div class=view><h4>Mark 的看法</h4><p>{esc(g["view"])}</p></div>' if g["view"] else ""
-        cards += f'''<article class="card rv" id="g{i}" data-stage="{STAGE[g["stage"]]}">
-<header><h3>{name}</h3><span class="st {STAGE[g["stage"]]}">{esc(g["stage"])}</span></header>
-<p class=heat aria-label="熱度 {g["heat"]}，滿分 3">{"🔥" * g["heat"]}</p>
-<p class=why>{esc(g["why"])}</p><ul class=stk>{stocks(g["stocks"])}</ul>{view}
-<details><summary>法人、風險、觀察重點</summary><dl><dt>法人動向</dt><dd>{esc(g["flow"])}</dd><dt>風險</dt><dd>{esc(g["risk"])}</dd>
-<dt>觀察重點</dt><dd>{esc(g["watch"])}</dd><dt>熱度紀錄</dt><dd><ol class=trend>{trend}</ol></dd></dl></details></article>'''
-    pts = "".join(f'<div class=rv><h3>{esc(a)}</h3><p>{esc(b)}</p></div>' for a, b in d["cards"])
-    watch = "".join(f'<li class=rv><b>{esc(w[0])}</b><span>{esc(w[1])} 移入</span><p>{esc(w[2])}</p></li>' for w in d["watch"]) \
-        or "<li><p>目前沒有族群在觀察名單。</p></li>"
+        more = f'<p class=more><a href="{esc(g["url"])}">看這個產業的介紹</a></p>' if g["url"] else ""
+        body = (f'<p class=why>{esc(g["why"])}</p><ul class=stk>{stocks(g["stocks"])}</ul>{view}<dl>'
+                f'<div><dt>法人動向</dt><dd>{esc(g["flow"])}</dd></div><div><dt>風險</dt><dd>{esc(g["risk"])}</dd></div>'
+                f'<div><dt>觀察重點</dt><dd>{esc(g["watch"])}</dd></div></dl>{more}')
+        items[tier(g)].append((g["name"], f"{mv if mv == '新加入' else '熱度' + mv}，{g['stage']}", body))
+    for w in d["watch"]:
+        items["d"].append((w[0], "觀察名單", f"<p class=why>{esc(w[2])}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>"))
+    board, n, order = "", 0, []
+    for k, label, _ in TIERS:
+        tiles = panels = ""
+        for name, sub, body in items[k]:
+            order.append(name)
+            tiles += (f'<button class=tile style="--i:{n}" aria-expanded=false aria-controls=g{n}>'
+                      f'<span>{soft(name)}</span><small>{esc(sub)}</small></button>')
+            panels += f'<article class=panel id=g{n}><h3>{esc(name)}</h3>{body}</article>'
+            n += 1
+        tiles = tiles or "<p class=none>這次沒有</p>"
+        board += (f'<section class="tier {k}" aria-label="{label}"><h2>{label}</h2>'
+                  f'<div class=tiles>{tiles}</div><div class=panels>{panels}</div></section>')
+    names = order + [x for _, h in reversed(hist) for x in h if x not in order]
+    names = list(dict.fromkeys(names))
+    heads = "".join(f"<th scope=col>{md(k)}</th>" for k, _ in hist)
+    rows = ""
+    for name in names:
+        tds = "".join(f'<td><i class=h{h.get(name, 0)} style="--c:{c}">{h.get(name) or "–"}</i></td>' for c, (_, h) in enumerate(hist))
+        rows += f"<tr><th scope=row>{soft(name)}</th>{tds}</tr>"
+    pts = "".join(f"<p><b>{esc(a)}</b>：{esc(b)}</p>" for a, b in d["cards"])
+    how = "".join(f"<p><b>{label}</b>：{esc(t)}</p>" for _, label, t in TIERS)
     rules = "".join(f"<h3>{esc(t)}</h3>" if k == "h" else f"<p>{esc(t)}</p>" for k, t in d["rules"])
     src = "".join(f'<li><a href="{esc(u)}">{esc(t)}</a></li>' for t, u in d["sources"])
     bg = "".join(f"<p>{esc(s.strip())}。</p>" for p in d["background"] for s in p.rstrip("。").split("。") if s.strip())
-    stages = "".join(f'<button data-f="{c}" aria-pressed=false>{s}</button>' for s, c in STAGE.items()
-                     if any(g["stage"] == s for g in d["groups"]))
-    v = {"HEADLINE": esc(d["headline"]), "DATE": d["date"].replace("-", "/"), "UPDATED": esc(d["updated"]), "OLD": OLD,
-         "POINTS": pts, "BOARD": board, "CARDS": cards, "WATCH": watch, "RULES": rules, "SOURCES": src, "BG": bg,
-         "STAGES": stages, "COUNT": str(len(d["groups"]))}
+    v = {"HEADLINE": esc(d["headline"]), "DATE": d["date"].replace("-", "/"), "DAY": md(d["date"]), "OLD": OLD, "BOARD": board,
+         "HEADS": heads, "ROWS": rows, "POINTS": pts, "HOW": how, "RULES": rules, "SOURCES": src, "BG": bg}
     page = (ROOT / "template.html").read_text("utf-8")
     page = re.sub(r"\{\{(\w+)\}\}", lambda m: v[m[1]], page)
     out = ROOT / "site/groups"

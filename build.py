@@ -1,6 +1,6 @@
 """用 data/docs/ 裡的內容產生整個網站（site/）。
 先跑 fetch.py 抓最新內容，再跑這支。文件格式不對時會報錯停下來，網站保留上一版。"""
-import html, json, pathlib, re
+import html, json, pathlib, re, subprocess
 from urllib.parse import quote, unquote
 from bs4 import BeautifulSoup
 
@@ -328,7 +328,7 @@ def industry_index(info, d):
     for k, (name, _, key) in INDUSTRY.items():
         t = tier_of(d, key)
         li += (f'<li><a class="card {t[1] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
-               f'{f"<span>{t[2]}</span>" if t else ""}<p>{esc(info[k][1])}</p></a></li>')
+               f'{f"<span>{t[2]}</span>" if t else ""}<p>{esc(info.get(k, ("", ""))[1])}</p></a></li>')
     body = f'<ul class="cards three">{li}</ul>'
     page("industry/", "產業", f"從 IC 設計、記憶體、散熱到雲端大廠，再加機器人、資安、低軌衛星、無人機，共 {len(INDUSTRY)} 個產業，每週六更新。",
          body, top(f"{len(INDUSTRY)} 個產業", "每格是最新一則動態，點進去看數字、公司和風險。每週六更新。"))
@@ -447,9 +447,16 @@ def courses():
 ARROW = {"↑": ("up", "上漲"), "→": ("flat", "持平"), "↓": ("down", "下跌")}
 
 
+def arrow(v):
+    return "↑" if v > 0 else "↓" if v < 0 else "→"
+
+
 def home(d, info):
     sub, secs = load("daily")
     entries, recap, past = [], None, ""
+    f = ROOT / "data/daily.json"
+    real_days = json.loads(f.read_text("utf-8")) if f.exists() else []
+    real = {md(x["date"]): x["pct"] for x in real_days}
     for title, els in secs:
         if "過去的週回顧" in title:
             past = "".join(f"<h3>{esc(text(e))}</h3>" if e.name == "h3" else f"<p>{e.decode_contents()}</p>" for e in els)
@@ -470,40 +477,35 @@ def home(d, info):
                     x["more"].append(t.split("：", 1) if "：" in t else ["", t])
             m = re.search(r"(\d{1,2}/\d{1,2}) ?(?:早盤|收|盤)", x["lines"][0][2]) if x["lines"] else None
             x["trade"] = m[1] if m else md(x["date"])  # 箭頭說的是哪個交易日
+            x["pct"] = real.get(x["trade"], {})  # 有真實漲跌幅就照它，不看文件寫的箭頭
+            x["lines"] = [(a, arrow(x["pct"][a]) if a in x["pct"] else ar, t) for a, ar, t in x["lines"]]
             entries.append(x)
     if not entries or len(entries[0]["lines"]) < 4 or not entries[0]["date"]:
         raise SystemExit("每日產業觀察格式和預期不同，停止更新")
     e = entries[0]
     tiles = ""
     for i, (a, ar, t) in enumerate(e["lines"]):
-        pct = re.search(r"[（(]([+-][\d.]+%)", t) if i == 0 else None
+        v = e["pct"].get(a)
         tiles += (f'<li class="mk {ARROW[ar][0]}" style="--i:{i}"><strong>{soft(a)}</strong><span class=ar aria-label="{ARROW[ar][1]}">'
-                  f'{pct[1] if pct else ar}</span><p>{esc(t)}</p></li>')
+                  f'{ar if v is None else f"{v:+.2f}%" if i == 0 else f"{v:+.1f}%"}</span><p>{esc(t)}</p></li>')
     more = "".join(f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in e["more"])
     head = (f"<div class=top><h1>{esc(e['head'] or '今天盤前')}</h1><p>{md(e['date'])} 盤前整理，箭頭是前一個交易日的表現。</p></div>")
     body = f"<ul class=market>{tiles}</ul><div class=today>{more}<p class=note>{e['src']}</p></div>"
-    # 這幾天
-    days = list(reversed(entries[:5]))
-    week = ""
-    for n, (a, _, _) in enumerate(e["lines"]):
-        got = [(x["trade"], *next(((ar, t) for b, ar, t in x["lines"] if b == a), ("", ""))) for x in days]
-        pcts = [re.search(r"[（(]([+-]?[\d.]+)%", t) if n == 0 else None for _, _, t in got]
-        big = max([abs(float(p[1])) for p in pcts if p] or [1]) or 1
-        cols = ""
-        for k, ((dt, ar, _), p) in enumerate(zip(got, pcts)):
-            c = ARROW[ar][0] if ar else "none"
-            if p:  # 大盤：長條高度是實際漲跌幅
-                v = float(p[1])
-                c, h, lab = "up" if v > 0 else "down" if v < 0 else "flat", max(abs(v) / big, .06), f"{v:+.2f}%"
-            else:  # 產業只有方向，長條一樣高
-                h, lab = (.08 if c in ("flat", "none") else 1), ""
-            word = lab or (ARROW[ar][1] if ar else "沒有資料")
-            cols += (f'<li class="d-{c}" style="--h:{h:.3f};--k:{k}" aria-label="{dt} {word}"><span><i></i>{f"<b>{lab}</b>" if lab else ""}</span><small>{dt}</small></li>')
-        # 大盤有漲跌幅就照正負號算，沒有才看箭頭
-        way = [("↑" if float(p[1]) > 0 else "↓" if float(p[1]) < 0 else "→") if p else ar for (_, ar, _), p in zip(got, pcts)]
-        cnt = [way.count(z) for z in "↑↓→"]
-        say = "、".join(f"{w} {c} 天" for w, c in zip(("漲", "跌", "持平"), cnt) if c)
-        week += f'<li{" class=main" if n == 0 else ""} data-seen><div><strong>{soft(a)}</strong><span>{say}</span></div><ol>{cols}</ol></li>'
+    # 這幾天：全部用收盤價算，大盤一個比例尺，四個產業共用一個
+    week, names = "", [a for a, _, _ in e["lines"] if any(a in x["pct"] for x in real_days)]
+    top_of = lambda ns: max([abs(x["pct"][a]) for x in real_days for a in ns if a in x["pct"]] or [1]) or 1
+    for a in names:
+        main = a == "大盤"
+        big, cols, way = top_of([a] if main else [n for n in names if n != "大盤"]), "", []
+        for k, x in enumerate(real_days):
+            v, dt = x["pct"].get(a), md(x["date"])
+            c = "none" if v is None else ARROW[arrow(v)][0]
+            lab = "" if v is None else f"{v:+.2f}%" if main else f"{v:+.1f}%"
+            way.append("" if v is None else arrow(v))
+            cols += (f'<li class="d-{c}" style="--h:{max(abs(v or 0) / big, .06):.3f};--k:{k}" aria-label="{dt} {lab or "沒有資料"}"><span><i></i>'
+                     f'{f"<b>{lab}</b>" if lab else ""}</span><small>{dt}</small></li>')
+        say = "、".join(f"{w} {way.count(z)} 天" for w, z in (("漲", "↑"), ("跌", "↓"), ("持平", "→")) if z in way)
+        week += f'<li{" class=main" if main else ""} data-seen><div><strong>{soft(a)}</strong><span>{say}</span></div><ol>{cols}</ol></li>'
     old = "".join(f"<details><summary>{md(x['date'])} 盤前　{esc(x['head'] or '大盤 ' + x['lines'][0][1])}</summary>" + "".join(
         f"<p><b>{esc(a)} {ar}</b>：{esc(t)}</p>" for a, ar, t in x["lines"]) + "".join(
         f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in x["more"]) + (f"<p class=note>{x['src']}</p>" if x["src"] else "") + "</details>"
@@ -513,7 +515,7 @@ def home(d, info):
     strip = "".join(f'<li class="card {k}"><b>{label}</b>' + ("".join(
         f'<a href="{{R}}groups/#{slug(n)}">{soft(n)}<small>{"+" if ex > 0 else "−" if ex < 0 else ""}{abs(ex):.1f}%</small></a>' for n, ex in names_t[k]) or "<i>這次沒有</i>") + "</li>" for k, label, _ in TIERS)
     body += (f"<section class=block><h2>🔥 族群強弱</h2><p class=note>{md(d['st']['since'])}～{md(d['st']['date'])} 代表股平均比大盤多或少幾 %，每天收盤後更新。</p><ul class=strip>{strip}</ul></section>"
-             f"<section class=block><h2>📈 這幾天的漲跌</h2><p class=note>紅色往上是漲，綠色往下是跌。大盤的長條越長，漲跌越多。</p><ul class=week>{week}</ul>"
+             f"<section class=block><h2>📈 這幾天的漲跌</h2><p class=note>紅色往上是漲，綠色往下是跌，長條越長漲跌越多。大盤是加權指數，產業是代表股的平均。</p><ul class=week>{week}</ul>"
              f"<div class=folds>{old}</div></section>")
     if recap:
         dl = ""
@@ -538,15 +540,40 @@ def home(d, info):
 LAYOUT = (ROOT / "layout.html").read_text("utf-8")
 VER = str(abs(sum(b * (i % 997 + 1) for f in ("style.css", "app.js") for i, b in enumerate((ROOT / "site/assets" / f).read_bytes()))) % 10**8)
 
+PROBLEMS = []
+
+
+def guard(label, docs, fn):
+    """某一頁出錯時，先換回上一次正常的文件再試；還是不行就保留舊網頁。不影響其他頁。"""
+    try:
+        return fn()
+    except (SystemExit, Exception) as err:
+        PROBLEMS.append(f"{label}：{err!r}")
+        print(f"::warning::{label} 這次的內容有問題，先用上一版：{err!r}")
+    for n in docs:
+        old = subprocess.run(["git", "show", f"HEAD:data/docs/{n}.html"], cwd=ROOT, capture_output=True)
+        if old.returncode == 0:
+            (ROOT / f"data/docs/{n}.html").write_bytes(old.stdout)
+    try:
+        return fn()
+    except (SystemExit, Exception) as err:
+        print(f"::warning::{label} 上一版也不行，保留舊網頁：{err!r}")
+
+
 if __name__ == "__main__":
-    data = read_groups()
-    hist = history(data)
-    groups_page(data, hist)
-    info = {k: industry_page(k, data) for k in INDUSTRY}
-    industry_index(info, data)
-    map_page(data)
-    calendar_page()
-    glossary_page()
-    courses()
-    home(data, info)
-    print("完成：族群資料", data["date"], "，共", len(list((ROOT / "site").rglob("index.html"))), "頁")
+    data = guard("族群追蹤表", ["groups"], read_groups)
+    if not data:
+        raise SystemExit("族群追蹤表新舊兩版都讀不到，停止更新")
+    guard("族群強弱頁", ["groups"], lambda: groups_page(data, history(data)))
+    info = {k: guard(f"產業頁 {INDUSTRY[k][0]}", [k], lambda k=k: industry_page(k, data)) for k in INDUSTRY}
+    info = {k: v for k, v in info.items() if v}
+    guard("產業總覽", [], lambda: industry_index(info, data))
+    guard("產業地圖", [], lambda: map_page(data))
+    guard("重要日子", ["calendar"], calendar_page)
+    guard("名詞", ["glossary"], glossary_page)
+    guard("課程", [], courses)
+    guard("首頁", ["daily", "calendar"], lambda: home(data, info))
+    if PROBLEMS:
+        with open(ROOT / "data/failed.txt", "a", encoding="utf-8") as f:
+            f.write("\n" + "\n".join(PROBLEMS))
+    print("完成：族群資料", data["date"], "，共", len(list((ROOT / "site").rglob("index.html"))), "頁，有問題的", len(PROBLEMS), "頁")

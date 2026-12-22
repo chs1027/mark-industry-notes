@@ -12,6 +12,9 @@ STORE, OUT = ROOT / ".cache/prices.json.gz", ROOT / "data/strength"
 KEEP, NEED = 70, 60  # 保留幾個交易日、至少要幾天才算
 T, P = "https://www.twse.com.tw/rwd/zh/", "https://www.tpex.org.tw/www/zh-tw/"
 LEVELS = ((8, "a"), (3, "b"), (-3, "c"))  # 贏大盤幾 % 以上算最強、偏強、普通，其餘最弱
+# 首頁「這幾天的漲跌」用的代表股，每檔算一票
+SECTORS = {"半導體": "2330 2303 2454 3711", "記憶體": "2408 2344 8299 2337", "ABF 載板／PCB": "3037 8046 3189 2368 2383",
+           "AI 伺服器／散熱／電源／光通訊": "2317 2382 3231 6669 3017 3324 2308 2301 3081 4979"}
 FAR, DROP = 20, -15  # 比 60 日均線高幾 % 算漲多；從 20 日高點回落幾 % 算回檔
 
 
@@ -71,6 +74,17 @@ def exright(a, b):
     for r in table(j, "代號", "除權息參考價"):
         out[roc(r["除權息日期"]), r["代號"].strip()] = num(r["除權息參考價"])
     return out
+
+
+def taiex(db):
+    """補上最近幾天的加權指數收盤，回傳有沒有新增"""
+    idx, days = db.setdefault("idx", {}), sorted(db["days"])[-8:]
+    miss = [s for s in days if s not in idx]
+    for m in sorted({s[:7] for s in miss}):
+        j = get(f"{T}TAIEX/MI_5MINS_HIST?date={m.replace('-', '')}01&response=json")
+        idx.update({roc(r["日期"]): num(r["收盤指數"]) for r in table(j, "日期", "收盤指數")})
+        time.sleep(3)
+    return any(s in idx for s in miss)
 
 
 def update(db, budget=1500):
@@ -168,6 +182,20 @@ def compute(db, groups, date=None):
     return dict(date=days[-1], since=days[-5], base=round(base, 1), pool=len(pool), groups=out)
 
 
+def daily(db, n=5):
+    """最近 n 個交易日，加權指數和各產業代表股的當天漲跌幅"""
+    days = sorted(db["days"]); _, rt = series(db, days); idx = db.get("idx", {}); out = []
+    for k in range(-n, 0):
+        a, b = idx.get(days[k - 1]), idx.get(days[k])
+        row = {"大盤": round((b / a - 1) * 100, 2)} if a and b else {}
+        for name, codes in SECTORS.items():
+            v = [rt[c][k] for c in codes.split() if c in db["days"][days[k]] and len(rt.get(c, [])) >= n and abs(rt[c][k]) <= .11]
+            if v:
+                row[name] = round(sum(v) / len(v) * 100, 1)
+        out.append({"date": days[k], "pct": row})
+    return out
+
+
 def group_codes():
     import build
     d = build.read_groups()
@@ -183,13 +211,16 @@ def save(res):
 
 if __name__ == "__main__":
     db = json.loads(gzip.decompress(STORE.read_bytes())) if STORE.exists() else {"days": {}, "off": [], "ex": {}}
-    had = len(db["days"])
-    if "--offline" not in sys.argv and update(db):
+    new = False
+    if "--offline" not in sys.argv:
+        new = update(db)
+        try:
+            new = taiex(db) or new
+        except Exception as e:
+            print(f"::warning::加權指數沒抓到，下次再補：{e!r}")
+    if new:
         STORE.parent.mkdir(exist_ok=True)
         STORE.write_bytes(gzip.compress(json.dumps(db, separators=(",", ":")).encode()))
         (ROOT / ".cache/new").touch()
-    want = next((a for a in sys.argv[1:] if a[0] != "-"), None)
-    groups = group_codes()
-    if not had and not want and len(db["days"]) > NEED:  # 第一次抓完，前一天也算一次，方便核對
-        save(compute(db, groups, sorted(db["days"])[-2]))
-    save(compute(db, groups, want))
+    save(compute(db, group_codes(), next((a for a in sys.argv[1:] if a[0] != "-"), None)))
+    (ROOT / "data/daily.json").write_text(json.dumps(daily(db), ensure_ascii=False, indent=1) + "\n", "utf-8")

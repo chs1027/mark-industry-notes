@@ -1,0 +1,18 @@
+name: 定時更新
+# 時間是 UTC，台灣時間要加 8 小時。每個時段都有第二次當保險。
+on:
+  schedule:
+    - cron: "19 0 * * 1-5"  # 平日 08:19 盤前重點
+    - cron: "47 0 * * 1-5"  # 平日 08:47
+    - cron: "33 7 * * 1-5"  # 平日 15:33 收盤價、強弱
+    - cron: "37 9 * * *"  # 每天 17:37
+    - cron: "37 10 * * 5"  # 週五 18:37 族群文字
+    - cron: "7 3 * * 6,0"  # 週末 11:07 產業頁
+    - cron: "9 5 * * 6,0"  # 週末 13:09
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+jobs:
+  update:
+    uses: ./.github/workflows/update.yml

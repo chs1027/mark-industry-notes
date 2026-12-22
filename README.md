@@ -7,7 +7,7 @@
 | 頁面 | 內容 | 更新 |
 |---|---|---|
 | [首頁](https://chs1027.github.io/mark-industry-notes/) | 早上是盤前重點，收盤後換成當天漲跌；族群強弱、這幾天的漲跌、本週回顧 | 平日早上和收盤後 |
-| [族群強弱](https://chs1027.github.io/mark-industry-notes/groups/) | 最近 5 個交易日誰強誰弱，分成最強、偏強、普通、最弱 | 強弱每天收盤後自動算，文字每週五 |
+| [族群強弱](https://chs1027.github.io/mark-industry-notes/groups/) | 現在誰強誰弱，看 5 天和 20 天，並扣掉每個族群平常的波動 | 強弱每天收盤後自動算，文字每週五 |
 | [產業](https://chs1027.github.io/mark-industry-notes/industry/) | 18 個產業的數字、公司、動態和風險 | 每週六，營收走勢圖每月自動更新 |
 | [產業地圖](https://chs1027.github.io/mark-industry-notes/map/) | 一台 AI 伺服器從晶片到雲端的供應鏈 | 顏色跟著族群強弱變 |
 | [晶片課](https://chs1027.github.io/mark-industry-notes/chips/) | 晶片製造 16 堂課（PDF） | 不定期 |
@@ -36,7 +36,7 @@
 |---|---|
 | `pages.json` | 要抓哪些 Google 文件 |
 | `fetch.py` | 抓文件，存到 `data/docs/` |
-| `prices.py` | 抓證交所和櫃買中心的收盤價、法人買賣超，算族群強弱（用中位數）和位階（門檻在檔案最上面） |
+| `prices.py` | 抓證交所和櫃買中心的收盤價、法人買賣超、本益比，算族群強弱和位階（門檻在檔案最上面） |
 | `revenue.py` | 抓公開資訊觀測站的月營收，存到 `data/revenue.json` |
 | `check.py` | 用官方資料核對產業頁寫的公司名稱、代號和營收，結果在 `data/check.json` |
 | `build.py` | 用抓到的內容產生所有頁面 |
@@ -46,7 +46,8 @@
 | `site/assets/` | 顏色、版面（style.css）和互動（app.js） |
 | `data/history/` | 每週的族群熱度紀錄 |
 | `data/strength/` | 每天的族群強弱紀錄 |
-| `backtest/` | 族群強弱的回測：測試結果和計畫 |
+| `backtest/` | 第一次回測：測試結果和計畫 |
+| `backtest/v2/` | 6 套強弱規則的比較，網站現在用的規則、公式和程式都在 [報告](backtest/v2/REPORT.md) |
 | `archive/` | 舊版的 PDF 和橫幅圖 |
 | `tests/` | 檢查電腦版、手機版和連結 |
 

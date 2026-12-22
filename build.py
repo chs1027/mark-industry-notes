@@ -20,8 +20,8 @@ INDUSTRY = {"asic": ("IC 設計／ASIC", "IC 設計", None), "semi": ("半導體
 THEME = ("robot", "security", "leo", "drone")  # 不在 AI 伺服器供應鏈上的題材，產業頁分開放
 OLD = {"族群追蹤": "groups/", "半導體": "industry/semi/", "記憶體": "industry/memory/", "abf載板與pcb": "industry/pcb/",
        "費半": "industry/sox/", "ai伺服器": "industry/server/", "ai伺服器/散熱": "industry/cooling/", "ai伺服器/電源": "industry/power/",
-       "ai伺服器/光通訊": "industry/optical/", "產業地圖": "map/", "參考資料/名詞小辭典": "glossary/", "參考資料/重要日子": "calendar/", "": ""}
-NAV = [("", "首頁"), ("groups/", "族群強弱"), ("industry/", "產業"), ("map/", "產業地圖"), ("calendar/", "重要日子"), ("glossary/", "名詞")]
+       "ai伺服器/光通訊": "industry/optical/", "產業地圖": "map/", "參考資料/名詞小辭典": "glossary/", "參考資料/重要日子": "calendar/", "參考資料": "chips/", "": ""}
+NAV = [("", "首頁"), ("groups/", "族群強弱"), ("industry/", "產業"), ("map/", "產業地圖"), ("chips/", "晶片課"), ("calendar/", "重要日子"), ("glossary/", "名詞")]
 TIERS = [("a", "最強", "🔥🔥🔥，而且剛起漲"), ("b", "偏強", "🔥🔥🔥 但回檔中或漲多整理；或 🔥🔥 而且剛起漲"),
          ("c", "普通", "其他 🔥🔥"), ("d", "最弱", "只有 🔥，或已移到觀察名單")]
 
@@ -376,6 +376,27 @@ def glossary_page():
          top("名詞小辭典", "看不懂的詞來這裡查。") + find + f"<nav class=chips aria-label=分類>{chips}</nav>")
 
 
+# ---------- 晶片課（PDF 在 site/chips/pdf/，01～16 是單課，all 是完整版） ----------
+LESSONS = [("矽晶圓", "做出超純、超平的矽圓片", 3), ("光罩", "把電路圖做成「底片」", 4), ("氧化與薄膜沉積", "在晶圓上鋪一層層材料", 4),
+           ("光阻", "塗上感光的化學品", 4), ("微影", "用光把電路圖投影上去", 4), ("蝕刻", "照圖案把材料刻掉", 4),
+           ("離子植入與退火", "改變矽的導電性", 4), ("清洗", "去除每一步的殘留", 3), ("CMP 研磨", "把表面磨到原子級平整", 3),
+           ("電晶體結構", "「開關」本身的設計", 4), ("金屬連線", "蓋城市的道路", 4), ("量測與檢測", "每一步都要檢查有沒有做對", 3),
+           ("晶圓測試與良率", "挑出好的晶片", 4), ("切割與薄化", "切成一顆顆晶片", 3), ("傳統封裝", "裝外殼、接電路", 3),
+           ("先進封裝", "把多顆晶片組合在一起", 5)]
+
+
+def chips_page():
+    li = ('<li class=wide><a class="card a" href="pdf/all.pdf" target=_blank rel=noopener><strong>完整版</strong><span>65 頁</span>'
+          '<p>16 課加上學習地圖、推薦影片和資料來源，想從頭讀就開這份。</p></a></li>')
+    for i, (t, say, n) in enumerate(LESSONS, 1):
+        if not (ROOT / f"site/chips/pdf/{i:02d}.pdf").exists():
+            raise SystemExit(f"晶片課缺少第 {i} 課的 PDF")
+        li += (f'<li><a class=card href="pdf/{i:02d}.pdf" target=_blank rel=noopener aria-label="第 {i} 課 {t}，PDF {n} 頁"><strong>{soft(t)}</strong>'
+               f'<span>{i:02d}</span><p>{esc(say)}</p></a></li>')
+    page("chips/", "晶片製造 16 堂課", "從矽晶圓到先進封裝，用生活比喻看懂晶片怎麼做，還有每一段有哪些公司。", f'<ul class="cards course">{li}</ul>',
+         top("晶片製造 16 堂課", "從矽晶圓到先進封裝。點一格，開那一課的 PDF。"))
+
+
 # ---------- 首頁 ----------
 ARROW = {"↑": ("up", "上漲"), "→": ("flat", "持平"), "↓": ("down", "下跌")}
 
@@ -481,5 +502,6 @@ if __name__ == "__main__":
     map_page(data)
     calendar_page()
     glossary_page()
+    chips_page()
     home(data, info)
     print("完成：族群資料", data["date"], "，共", len(list((ROOT / "site").rglob("index.html"))), "頁")

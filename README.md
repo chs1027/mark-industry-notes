@@ -11,6 +11,7 @@
 | `build.py` | 用抓到的內容產生所有頁面 |
 | `layout.html` | 每一頁共用的外框、選單 |
 | `map.json` | 產業地圖的內容（直接改這裡） |
+| `site/chips/pdf/` | 晶片製造 16 堂課的 PDF（單課和完整版） |
 | `site/assets/` | 顏色、版面（style.css）和互動（app.js） |
 | `data/history/` | 每次更新的族群熱度紀錄 |
 

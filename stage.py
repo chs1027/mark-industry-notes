@@ -100,7 +100,7 @@ def add_day(log, db, days, groups, cos):
             seen = [log["days"][d][name]["stage"].get(r) for d in past if name in log["days"][d]]
             was = seen[-1] if seen else None
             recent = False
-            for z in seen:                                     # 退潮之後要重新發酵，才會再有下一次退潮
+            for z in seen:                                     # 60 個交易日內發酵或狂熱過，龍頭在 20 日線下就一直算退潮
                 recent = True if z in ("發酵", "狂熱") else recent if z == "退潮" else recent
             st[r] = judge(f, rule, was, recent)
             busy = any(c["name"] == name and c["rule"] == r and c["stage"] == st[r] and "ret" not in c for c in log["calls"])

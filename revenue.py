@@ -19,8 +19,9 @@ def codes():
 
 
 def month(ym):
+    """回傳 (抓到的公司, 四頁是不是都有內容)。有一頁是空的，就不能說那些公司沒有資料"""
     y, m = map(int, ym.split("-"))
-    got = {}
+    got, full = {}, True
     for kind in ("sii", "otc"):
         for part in (0, 1):  # 0 國內公司、1 外國公司（KY）
             u = f"https://mopsov.twse.com.tw/nas/t21/{kind}/t21sc03_{y - 1911}_{m}_{part}.html"
@@ -37,14 +38,16 @@ def month(ym):
                     time.sleep(5)
             else:
                 raise RuntimeError(f"{u} 抓不到")
-            for c, name, rest in ROW.findall(t):
+            rows = ROW.findall(t)
+            full = full and bool(rows)
+            for c, name, rest in rows:
                 v = [re.sub(r"<[^>]+>|,|\s|&nbsp;", "", x) for x in re.findall(r"<td nowrap>(.*?)</td>", rest, re.S | re.I)]
                 try:
                     got[c] = (re.sub(r"\s|<[^>]+>", "", name), int(v[0]), float(v[4]) if v[4] else None)
                 except ValueError:
                     pass
             time.sleep(3)
-    return got
+    return got, full
 
 
 if __name__ == "__main__":
@@ -62,7 +65,7 @@ if __name__ == "__main__":
         if not lack:
             continue
         try:
-            got = month(ym)
+            got, full = month(ym)
         except Exception as e:
             print(f"::warning::{ym} 月營收沒抓到：{e!r}"); continue
         for c in want & set(got):
@@ -71,7 +74,9 @@ if __name__ == "__main__":
             if "\ufffd" not in got[c][0]:
                 o["name"] = got[c][0]
         miss = sorted(want - set(got))
-        if i or now.day > 15:  # 過了公布期限還沒有的，就是沒有（例如還沒上市），不用一直抓
+        if not full:  # 可能是官網暫時沒給，下次再抓
+            print(f"::warning::{ym} 有一頁月營收是空的，下次再補")
+        elif i or now.day > 15:  # 過了公布期限還沒有的，就是沒有（例如還沒上市），不用一直抓
             db.setdefault("none", {})[ym] = miss
         print(ym, "公司", len(want & set(got)), "沒有", miss)
     for o in db["cos"].values():

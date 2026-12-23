@@ -1,4 +1,4 @@
-name: 融資程式測試
+name: 回測抓融資歷史
 on:
   push:
     branches: [margin-test]
@@ -7,10 +7,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -q requests pandas
-      - run: python margin_flag.py 2026-12-21 2891 2049 2359 3596
+      - run: python grab.py 2
+      - run: python grab.py

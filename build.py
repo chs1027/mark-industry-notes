@@ -307,7 +307,7 @@ def chain(cur):
 
 
 MARGIN_HOW = {"資增價跌": "股價跌、融資還在加，表示有人借錢買進，但股價沒有跟著漲。這只是描述現在，不代表接下來會漲或會跌。",
-              "融資過熱": "融資增加很快、股價也在漲，之後股價波動可能變大，不代表會漲或會跌。"}
+              "融資過熱": "融資增加很快、股價也在漲。這只是描述現在，不代表接下來會漲或會跌。"}
 
 
 def margin():
@@ -357,7 +357,7 @@ def revenue_block(codes):
     pe = json.loads(f.read_text("utf-8")) if f.exists() else {"date": "", "v": {}}
     mg = margin(); shown = {mg[c]["flag"] for c in codes if c in mg and len(cos.get(c, {}).get("m", {})) >= 3}
     how = "".join(f"<p><em>{k}</em>{v}</p>" for k, v in MARGIN_HOW.items() if k in shown)
-    how = f'<div class=mghow>{how}<p>融資和股價都是跟 20 個交易日前比，股價已扣掉除息。融資資料來自 FinMind。</p></div>' if how else ""
+    how = f'<div class=mghow>{how}<p>連續 2 個交易日都符合才會標。融資和股價都是跟 20 個交易日前比，股價已扣掉除息。融資資料來自 FinMind。</p></div>' if how else ""
     li, newest = "", max((max(cos[c]["m"]) for c in codes if c in cos and cos[c]["m"]), default="")
     for c in codes:
         m = cos.get(c, {}).get("m", {})

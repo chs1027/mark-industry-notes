@@ -21,12 +21,15 @@ def balance(code, end):
 
 
 def flag(bal, days, lv, rt):
-    """bal 是 {日期: 融資張數}；lv、rt 是還原後的股價和每天漲跌，最後一筆對到 days 的最後一天"""
+    """連續 2 個交易日都符合同一種標記才算，免得今天亮明天滅。數字用最新一天的。
+    bal 是 {日期: 融資張數}；lv、rt 是還原後的股價和每天漲跌，最後一筆對到 days 的最後一天"""
     n = len(lv); close = dict(zip(days[-n:], lv)); jump = dict(zip(days[-n:], rt[-n:]))
     d = [x for x in sorted(bal) if x in close]
-    if len(d) < 21 or any(abs(jump[x]) > .11 for x in d[-20:]):  # 天數不夠，或有減資、分割，就不顯示
+    if len(d) < 22 or any(abs(jump[x]) > .11 for x in d[-21:]):  # 天數不夠，或有減資、分割，就不顯示
         return None
-    return margin_flag(pd.DataFrame({"date": d, "margin_bal": [float(bal[x]) for x in d], "close": [close[x] for x in d]}))
+    df = pd.DataFrame({"date": d, "margin_bal": [float(bal[x]) for x in d], "close": [close[x] for x in d]})
+    now, before = margin_flag(df), margin_flag(df.iloc[:-1])
+    return now if now and before and now["flag"] == before["flag"] else None
 
 
 def main():

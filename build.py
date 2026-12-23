@@ -234,7 +234,7 @@ def groups_page(d, hist):
         view = f'<div class=view><h4>Mark 的看法</h4><p>{esc(g["view"])}</p></div>' if g["view"] else ""
         url = g["url"] or next((f"{{R}}industry/{k}/" for k, v in INDUSTRY.items() if v[2] and v[2] in g["name"]), "")
         more = f'<p class=more><a href="{esc(url)}">看這個產業的詳細頁</a></p>' if url else ""
-        return ((measure(g["st"], st["base"]) if g["st"] else "") + f'<ul class=stk>{stocks(g["stocks"], g["st"])}</ul>{view}<dl>'
+        return ((measure(g["st"], st["base"]) if g["st"] else "") + f'<ul class=stk>{stocks(g["stocks"], g["st"])}</ul>{margin_box(g["stocks"])}{view}<dl>'
                 f'<div><dt>為什麼受關注 {"👀" * g["heat"]}</dt><dd>{esc(g["why"])}（關注度{mv}）</dd></div>'
                 f'<div><dt>法人動向</dt>{flow(g, st)}</div><div><dt>風險</dt><dd>{esc(g["risk"])}</dd></div>'
                 f'<div><dt>觀察重點</dt><dd>{esc(g["watch"])}</dd></div></dl><p class=note>文字整理到 {md(d["date"])}。</p>{more}')
@@ -244,7 +244,7 @@ def groups_page(d, hist):
         if s_:
             codes, _, why = w[2].partition("；")
             items[s_["tier"]].append((w[0], f'{versus(s_)}<br>觀察名單', measure(s_, st["base"]) +
-                                      f"<ul class=stk>{stocks(codes, s_)}</ul><p>{esc(why.replace("熱度", "關注度").replace("🔥", "👀"))}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>"))
+                                      f"<ul class=stk>{stocks(codes, s_)}</ul>{margin_box(codes)}<p>{esc(why.replace("熱度", "關注度").replace("🔥", "👀"))}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>"))
     late = [(g["name"], "還沒算出來", panel(g)) for g in d["groups"] if not g["st"]]
     board, n = "", 0
     for k, label in [(k, v) for k, v, _ in TIERS] + ([("d", "還沒算")] if late else []):
@@ -306,6 +306,41 @@ def chain(cur):
     return f'<nav class=chain aria-label="AI 供應鏈"><ol>{out}</ol></nav>'
 
 
+MARGIN_HOW = {"資增價跌": "股價跌、融資還在加，表示有人借錢買進，但股價沒有跟著漲。這只是描述現在，不代表接下來會漲或會跌。",
+              "融資過熱": "融資增加很快、股價也在漲，之後股價波動可能變大，不代表會漲或會跌。"}
+
+
+def margin():
+    """融資提醒 {代號: {date, m20, p20, flag}}，由 margin.py 產生，和產業熱度無關。資料太舊就不顯示"""
+    f = ROOT / "data/margin.json"
+    if not f.exists():
+        return {}
+    d = json.loads(f.read_text("utf-8")); g = ROOT / "data/daily.json"
+    recent = [x["date"] for x in json.loads(g.read_text("utf-8"))][-3:] if g.exists() else [d["date"]]
+    return d["v"] if d["date"] >= recent[0] else {}  # 融資晚上才公布，慢股價一天是正常的
+
+
+def margin_nums(x):
+    return f'<span>融資 <b>{sign(x["m20"])}</b></span><span>股價 <b>{sign(x["p20"])}</b></span>'
+
+
+def margin_card(x):
+    """公司卡片裡的一小塊"""
+    return f'<p class=mg><em>{x["flag"]}</em><small>{md(x["date"])}</small>{margin_nums(x)}</p>' if x else ""
+
+
+def margin_box(s):
+    """產業熱度面板裡：同一種標記放一起，日期和說明只寫一次"""
+    mg = margin(); got = [(n, mg[c]) for n, c in re.findall(r"★?\s*([^、★\d]+?)\s*(\d{4})", s) if c in mg]
+    out = ""
+    for k, how in MARGIN_HOW.items():
+        li = "".join(f'<li><strong>{esc(n)}</strong>{margin_nums(x)}</li>' for n, x in got if x["flag"] == k)
+        if li:
+            day = next(x["date"] for _, x in got if x["flag"] == k)
+            out += f'<div><h4><em>{k}</em><small>20 個交易日的變化，資料到 {md(day)}，來自 FinMind</small></h4><ul>{li}</ul><p>{how}</p></div>'
+    return f"<section class=mgbox aria-label=融資提醒>{out}</section>" if out else ""
+
+
 def worth(v):
     """本益比那一行。v 是 [本益比, 股價淨值比]，虧損的公司沒有本益比"""
     if not v:
@@ -320,6 +355,9 @@ def revenue_block(codes):
     cos = json.loads(f.read_text("utf-8"))["cos"] if f.exists() else {}
     f = ROOT / "data/pe.json"
     pe = json.loads(f.read_text("utf-8")) if f.exists() else {"date": "", "v": {}}
+    mg = margin(); shown = {mg[c]["flag"] for c in codes if c in mg and len(cos.get(c, {}).get("m", {})) >= 3}
+    how = "".join(f"<p><em>{k}</em>{v}</p>" for k, v in MARGIN_HOW.items() if k in shown)
+    how = f'<div class=mghow>{how}<p>融資和股價都是跟 20 個交易日前比，股價已扣掉除息。融資資料來自 FinMind。</p></div>' if how else ""
     li, newest = "", max((max(cos[c]["m"]) for c in codes if c in cos and cos[c]["m"]), default="")
     for c in codes:
         m = cos.get(c, {}).get("m", {})
@@ -331,11 +369,11 @@ def revenue_block(codes):
         top = len(ks) == 13 and v == big
         bars = "".join(f'<i class="{"now" if x == last else ""}" style="--v:{m[x][0] / big:.3f};--k:{i}" title="{x.replace("-", "/")}：{m[x][0] / 1e5:,.2f} 億元"></i>' for i, x in enumerate(ks))
         li += (f'<li data-seen><div><strong>{esc(cos[c]["name"])} <b>{c}</b></strong><span>{int(last[5:])} 月 {val}</span>'
-               f'<div class=yoy>年增率 {pct(y) if y is not None else "—"}{"，近 13 個月最高" if top else ""}</div>{worth(pe["v"].get(c))}</div>'
+               f'<div class=yoy>年增率 {pct(y) if y is not None else "—"}{"，近 13 個月最高" if top else ""}</div>{worth(pe["v"].get(c))}{margin_card(mg.get(c))}</div>'
                f'<p class=rev role=img aria-label="近 {len(ks)} 個月營收，最高 {big / 1e5:,.1f} 億元">{bars}</p>'
                f'<small><b>{ks[0][2:].replace("-", "/")}</b><b>{last[2:].replace("-", "/")}</b></small></li>')
     return (f'<section class=block><h2>📈 營收和本益比</h2><p class=note>月營收到 {newest.replace("-", " 年 ")} 月{f"，本益比到 {md(pe['date'])}" if pe["date"] else ""}，來自公開資訊觀測站、證交所和櫃買中心。'
-            f"每家的長條各自比高低，不同公司不能互比。</p><ul class=revs>{li}</ul></section>") if li else ""
+            f"每家的長條各自比高低，不同公司不能互比。</p><ul class=revs>{li}</ul>{how}</section>") if li else ""
 
 
 def industry_page(k, d):

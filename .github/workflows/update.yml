@@ -46,6 +46,10 @@ jobs:
         id: revenue
         continue-on-error: true
         run: python revenue.py
+      - name: 抓融資，做提醒
+        continue-on-error: true
+        timeout-minutes: 12
+        run: pip install -q requests pandas && python margin.py
       - run: python build.py
       - name: 核對產業頁的數字
         id: check

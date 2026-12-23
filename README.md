@@ -38,6 +38,7 @@
 | `fetch.py` | 抓文件，存到 `data/docs/` |
 | `prices.py` | 抓證交所和櫃買中心的收盤價、法人買賣超、本益比，算產業熱度和位階（門檻在檔案最上面） |
 | `revenue.py` | 抓公開資訊觀測站的月營收，存到 `data/revenue.json` |
+| `margin.py` | 每天抓一次融資餘額（FinMind），標出「資增價跌」和「融資過熱」，判斷規則在 `margin_flag.py`，不影響產業熱度 |
 | `check.py` | 用官方資料核對產業頁寫的公司名稱、代號和營收，結果在 `data/check.json` |
 | `build.py` | 用抓到的內容產生所有頁面 |
 | `layout.html` | 每一頁共用的外框、選單 |

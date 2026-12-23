@@ -1,9 +1,0 @@
-name: 定時測試（測完就刪）
-on:
-  schedule:
-    - cron: "*/5 * * * *"
-jobs:
-  t:
-    runs-on: ubuntu-latest
-    steps:
-      - run: date

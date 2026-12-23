@@ -1,0 +1,29 @@
+name: 估值區間測試（不影響網站）
+on:
+  push:
+    branches: [valuation-test]
+permissions:
+  contents: read
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python valuation_range.py 2330 2412 2881 2603 1301 --until 2026-12-23
+      - run: python check5.py
+      - run: python valuation_range.py $(cat batch1.txt)
+      - run: echo "@@JSON"; python -c "import json;print(json.dumps(json.load(open('valuation_range.json')),ensure_ascii=False))"
+  second:
+    needs: first
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sleep 3900
+      - run: python valuation_range.py $(cat batch2.txt)
+      - run: echo "@@JSON"; python -c "import json;print(json.dumps(json.load(open('valuation_range.json')),ensure_ascii=False))"

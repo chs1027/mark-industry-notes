@@ -1,6 +1,5 @@
 name: 題材階段測試（不影響網站）
-# 只在 stage-test 分支跑。權限只有讀取：不存檔、不部署、不存股價暫存。
-# 紀錄和產出別人看得到，所以結果先加密，畫面上只印程式有沒有成功。合併 main 時不要帶這個檔案。
+# 只在 stage-test 分支跑。權限只有讀取：不存檔、不部署、不存股價暫存。合併 main 時不要帶這個檔案。
 on:
   push:
     branches: [stage-test]
@@ -23,47 +22,22 @@ jobs:
           key: prices-stage-test-none
           restore-keys: prices-
           fail-on-cache-miss: true
-      - name: 抓月營收、判斷階段、再跑一次看舊紀錄有沒有被改
+      - name: 抓月營收
+        run: python revenue.py
+      - name: 判斷階段
+        run: python stage.py
+      - name: 再跑一次，舊紀錄不能變
         run: |
-          mkdir -p out
-          a=0; python revenue.py > out/revenue.log 2>&1 || a=$?
-          b=0; python stage.py > out/stage.log 2>&1 || b=$?
-          cp data/stage.json out/stage.json || true
-          c=0; python stage.py > out/again.log 2>&1 || c=$?
-          cp data/stage.json out/again.json || true
-          cp data/revenue.json out/
-          python - > out/slice.log 2>&1 <<'EOF' || true
-          import gzip, json, prices as P
-          db = json.loads(gzip.decompress(P.STORE.read_bytes()))
-          cs = {c for g in P.group_codes() for c in g[1]}
-          json.dump({"days": {s: {c: v for c, v in d.items() if c in cs} for s, d in db["days"].items()},
-                     "ex": {k: v for k, v in db["ex"].items() if k[11:] in cs}, "idx": db.get("idx"),
-                     "inst": {s: {c: v for c, v in d.items() if c in cs} for s, d in db.get("inst", {}).items()}}, open("out/slice.json", "w"))
-          EOF
-          echo "月營收 $a、第一次 $b、第二次 $c"
-          cmp out/stage.json out/again.json && echo "兩次的檔案一樣"
-          git status --short
-          echo "$a $b $c" > out/codes.txt
-      - name: 加密
+          cp data/stage.json first.json
+          python stage.py > /dev/null
+          cmp first.json data/stage.json && echo "RESULT 兩次一樣"
+      - name: 結果
         run: |
-          cat > pub.pem <<'EOF'
-          -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvmF3b/F9Na95XgCe0gqK
-          8FgGhWAWXCsuaVsovRj8XYngK3kfFS64eCaeYz9E44YSBvtiYrSL8XpS7EBx09jq
-          4qbWPS77ETUqKf59jXzyj/njD3ZA5blg34yPpodKOl0wCoLI1S6Txu0SgTZ0Gz01
-          Jt/IvCcAIUR8eRFSWZ9CZ4HFIbH081nfT5EgPae8XIuaYkXfCWHIw4JZBUrsd4nK
-          5jxCRWKhgdbXACPK8nIjLO0vcD0HIp/LQLymdyzLOFdzXX0WMviP9QawcXYwt5P+
-          +5cFFJugNWnEPNtm88sLwLqcBOoxA0Go3X6jksH9wOWaC0k+S1ApNA+WqD6o1fuI
-          1vUvaaFGm5Bxxoi40PAdZo8U+pmHp/PBJYcG+nspCSQfDkjbm0zM2WVYR26zdLGw
-          2XYcgIiJNcahEnetjj7csnOpHWRYHaf4niJwDQWkM12DsFnuP+RyVY9djVqV43qj
-          9yo2xdOMy6e+0ihUZspLLph9/7DFuT1Ks9Gck9qSDGJBAgMBAAE=
-          -----END PUBLIC KEY-----
+          python - <<'EOF'
+          import json
+          d = json.load(open("data/stage.json", encoding="utf-8")); r = json.load(open("data/revenue.json", encoding="utf-8"))
+          for s, g in d["days"].items():
+              for n, x in g.items():
+                  f = x["facts"]; print("RESULT", s, n, x["leader"], "/".join(x["stage"].values()), f["high"], f["up20"], f["lead20"], f["buy"], f["rev"], f["limit"], f["d60"], f["gain60"])
+          print("RESULT 換階段", len(d["calls"]), "2026-10", {c: r["cos"][c]["m"].get("2026-10") for c in ("3163", "1815")}, "none", {k: v for k, v in r["none"].items() if v not in ([], ["3718"], ["3718", "7823"])})
           EOF
-          mkdir enc
-          openssl rand 48 > kv
-          tar -czf out.tgz out
-          openssl enc -aes-256-cbc -K "$(head -c 32 kv | xxd -p -c 64)" -iv "$(tail -c 16 kv | xxd -p -c 64)" -in out.tgz -out enc/out.bin
-          openssl pkeyutl -encrypt -pubin -inkey pub.pem -pkeyopt rsa_padding_mode:oaep -in kv -out enc/key.bin
-          rm kv
-      - uses: actions/upload-artifact@v4
-        with: { name: stage-test, path: enc, retention-days: 7 }

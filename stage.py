@@ -56,7 +56,7 @@ def judge(f, rule, was, recent):
     """was：昨天的階段；recent：最近 60 個交易日內有沒有發酵或狂熱過"""
     if recent and not f["up20"]:
         return "退潮"
-    if f["limit"] >= max(2, (f["n"] + 1) // 2) or f["d60"] >= HOT:
+    if (f["limit"] >= max(2, (f["n"] + 1) // 2) and f["d60"] > 0) or f["d60"] >= HOT:
         return "狂熱"
     if was == "發酵":
         return "發酵"

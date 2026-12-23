@@ -13,6 +13,8 @@ def codes():
     text = "".join(p.read_text("utf-8") for p in (ROOT / "data/docs").glob("*.html"))
     out = set(re.findall(r"（(\d{4})(?:）|、|,)", re.sub(r"<[^>]+>", "", text)))
     out |= {i[1] for s in json.loads((ROOT / "map.json").read_text("utf-8"))["steps"] for b in s["boxes"] for i in b["items"] if i[1]}
+    import prices
+    out |= {c for g in prices.group_codes() for c in g[1]}  # 題材的代表股也要，stage.py 會用到
     return out
 
 

@@ -1,29 +1,42 @@
-name: 估值區間測試（不影響網站）
+name: 估 EPS 公式回測（不影響網站）
 on:
   push:
     branches: [valuation-test]
 permissions:
   contents: read
+concurrency:
+  group: valuation-test
 jobs:
-  first:
+  run:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 240
+    env: { PYTHONUTF8: "1", PACE: "12.5" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: python valuation_range.py 2330 2412 2881 2603 1301 --until 2026-12-23
-      - run: python check5.py
-      - run: python valuation_range.py $(cat batch1.txt)
-      - run: echo "@@JSON"; python -c "import json;print(json.dumps(json.load(open('valuation_range.json')),ensure_ascii=False))"
-  second:
-    needs: first
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: sleep 3900
-      - run: python valuation_range.py $(cat batch2.txt)
-      - run: echo "@@JSON"; python -c "import json;print(json.dumps(json.load(open('valuation_range.json')),ensure_ascii=False))"
+      - id: mode
+        run: echo "m=$(cat eps/mode.txt 2>/dev/null || echo none)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with: { path: eps/raw, key: "raw-${{ github.run_id }}", restore-keys: "raw-" }
+      - if: steps.mode.outputs.m == 'five'
+        working-directory: eps
+        run: |
+          python stage1.py fetch 2330 2454 2408 2382 2317
+          python stage1.py audit 2330 2454 2408 2382 2317
+          python verify5.py
+      - if: steps.mode.outputs.m == 'audit' || steps.mode.outputs.m == 'score'
+        working-directory: eps
+        run: |
+          python stage1.py fetch $(cat codes.txt)
+          python stage1.py audit $(cat codes.txt)
+          python verify5.py
+      - if: steps.mode.outputs.m == 'score'
+        working-directory: eps
+        run: python stage1.py score $(cat codes.txt)
+      - if: always() && steps.mode.outputs.m != 'none'
+        uses: actions/cache/save@v4
+        with: { path: eps/raw, key: "raw-${{ github.run_id }}" }
+      - if: steps.mode.outputs.m == 'score'
+        uses: actions/upload-artifact@v4
+        with: { name: result, path: eps/result.json }

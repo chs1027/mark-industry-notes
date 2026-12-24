@@ -1,5 +1,8 @@
 name: 定時更新
 # 時間是 UTC，台灣時間要加 8 小時。每個時段都有第二次當保險。
+# GitHub 的排程常常晚好幾個小時才跑。盤前重點要在 08:10～09:00 上網，所以從半夜開始排很多次，
+# 只有落在這段時間、而且還沒更新過的那一次會真的更新，其他的幾秒就結束。
+# 要一個時間寫一行：試過用一行寫「每 5 分鐘」，GitHub 15 個小時只跑了 2 次。
 on:
   schedule:
     - cron: "19 0 * * 1-5"  # 平日 08:19 盤前重點
@@ -9,10 +12,108 @@ on:
     - cron: "37 10 * * 5"  # 週五 18:37 族群文字
     - cron: "7 3 * * 6,0"  # 週末 11:07 產業頁
     - cron: "9 5 * * 6,0"  # 週末 13:09
+    # 下面是平日 00:04～07:54，每 10 分鐘一次，先檢查再決定。結尾的 0-4 是檢查用的記號，別的排程不要用
+    - cron: "4 16 * * 0-4"
+    - cron: "14 16 * * 0-4"
+    - cron: "24 16 * * 0-4"
+    - cron: "34 16 * * 0-4"
+    - cron: "44 16 * * 0-4"
+    - cron: "54 16 * * 0-4"
+    - cron: "4 17 * * 0-4"
+    - cron: "14 17 * * 0-4"
+    - cron: "24 17 * * 0-4"
+    - cron: "34 17 * * 0-4"
+    - cron: "44 17 * * 0-4"
+    - cron: "54 17 * * 0-4"
+    - cron: "4 18 * * 0-4"
+    - cron: "14 18 * * 0-4"
+    - cron: "24 18 * * 0-4"
+    - cron: "34 18 * * 0-4"
+    - cron: "44 18 * * 0-4"
+    - cron: "54 18 * * 0-4"
+    - cron: "4 19 * * 0-4"
+    - cron: "14 19 * * 0-4"
+    - cron: "24 19 * * 0-4"
+    - cron: "34 19 * * 0-4"
+    - cron: "44 19 * * 0-4"
+    - cron: "54 19 * * 0-4"
+    - cron: "4 20 * * 0-4"
+    - cron: "14 20 * * 0-4"
+    - cron: "24 20 * * 0-4"
+    - cron: "34 20 * * 0-4"
+    - cron: "44 20 * * 0-4"
+    - cron: "54 20 * * 0-4"
+    - cron: "4 21 * * 0-4"
+    - cron: "14 21 * * 0-4"
+    - cron: "24 21 * * 0-4"
+    - cron: "34 21 * * 0-4"
+    - cron: "44 21 * * 0-4"
+    - cron: "54 21 * * 0-4"
+    - cron: "4 22 * * 0-4"
+    - cron: "14 22 * * 0-4"
+    - cron: "24 22 * * 0-4"
+    - cron: "34 22 * * 0-4"
+    - cron: "44 22 * * 0-4"
+    - cron: "54 22 * * 0-4"
+    - cron: "4 23 * * 0-4"
+    - cron: "14 23 * * 0-4"
+    - cron: "24 23 * * 0-4"
+    - cron: "34 23 * * 0-4"
+    - cron: "44 23 * * 0-4"
+    - cron: "54 23 * * 0-4"
 permissions:
   contents: write
   pages: write
   id-token: write
 jobs:
+  gate:  # 只檢查上面 0-4 結尾的排程，不排進 pages 的隊伍；其他排程不檢查，直接更新
+    if: endsWith(github.event.schedule, ' * * 0-4')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      deployments: read
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - name: 現在要不要更新盤前重點
+        id: gate
+        shell: python
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          import datetime, json, os, urllib.request
+
+          def api(path):
+              url = f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/{path}"
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["TOKEN"]})
+              return json.load(urllib.request.urlopen(req, timeout=20))
+
+          def decide(now, api):
+              """now 是台灣時間。回傳 (要不要更新, 原因)。"""
+              if now.weekday() > 4 or not "08:10" <= now.strftime("%H:%M") <= "09:00":
+                  return False, "不在平日 08:10～09:00"
+              since = now.replace(hour=8, minute=10, second=0, microsecond=0) - datetime.timedelta(hours=8)
+              try:
+                  for d in api("deployments?environment=github-pages&per_page=10"):
+                      if datetime.datetime.strptime(d["created_at"], "%Y-%m-%dT%H:%M:%SZ") >= since:
+                          state = (api(f"deployments/{d['id']}/statuses?per_page=1") or [{"state": "pending"}])[0]["state"]
+                          if state not in ("failure", "error"):
+                              return False, "這段時間已經更新過，或正在更新"
+                  if any(r["status"] in ("queued", "pending", "waiting", "requested") for r in api("actions/workflows/update.yml/runs?per_page=10")["workflow_runs"]):
+                      return False, "已經有更新在排隊，不要擠掉它"
+              except Exception as e:
+                  return True, f"查不到更新紀錄，直接更新：{e}"
+              return True, "這段時間還沒更新過"
+
+          if __name__ == "__main__":
+              now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(hours=8)
+              go, why = decide(now, api)
+              print(f"台灣時間 {now:%m/%d %H:%M}：{'更新' if go else '不更新'}，{why}")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                  f.write(f"go={str(go).lower()}\n")
   update:
+    needs: gate
+    # 檢查說不用才跳過；檢查被略過（其他排程）或自己壞掉時照樣更新
+    if: ${{ !cancelled() && needs.gate.outputs.go != 'false' }}
     uses: ./.github/workflows/update.yml

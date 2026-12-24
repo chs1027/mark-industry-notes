@@ -1,7 +1,7 @@
 name: 定時更新
 # 時間是 UTC，台灣時間要加 8 小時。每個時段都有第二次當保險。
 # GitHub 的排程常常晚好幾個小時才跑。盤前重點要在 08:10～09:00 上網，所以從半夜開始排很多次，
-# 只有落在這段時間、而且還沒更新過的那一次會真的更新，其他的幾秒就結束。
+# 只有落在這段時間、而且當天的盤前還沒上網才會真的更新，一個早上最多 3 次，其他的幾秒就結束。
 # 要一個時間寫一行：試過用一行寫「每 5 分鐘」，GitHub 15 個小時只跑了 2 次。
 on:
   schedule:
@@ -72,6 +72,7 @@ jobs:
     timeout-minutes: 3
     permissions:
       actions: read
+      contents: read
       deployments: read
     outputs:
       go: ${{ steps.gate.outputs.go }}
@@ -82,12 +83,19 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          import datetime, json, os, urllib.request
+          import base64, datetime, json, os, re, urllib.request
 
           def api(path):
               url = f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/{path}"
               req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["TOKEN"]})
               return json.load(urllib.request.urlopen(req, timeout=20))
+
+          def written(now, api):
+              """網站的資料裡有沒有當天日期的盤前標題。"""
+              page = base64.b64decode(api("contents/data/docs/daily.html?ref=main")["content"]).decode("utf-8")
+              heads = [re.sub("<[^>]+>", "", h) for h in re.findall(r"<h2.*?</h2>", page, re.S)]
+              days = [re.search(r"(\d{4})/(\d{1,2})/(\d{1,2})", h) for h in heads if "盤前" in h]
+              return (now.year, now.month, now.day) in [tuple(map(int, d.groups())) for d in days if d]
 
           def decide(now, api):
               """now 是台灣時間。回傳 (要不要更新, 原因)。"""
@@ -95,16 +103,21 @@ jobs:
                   return False, "不在平日 08:10～09:00"
               since = now.replace(hour=8, minute=10, second=0, microsecond=0) - datetime.timedelta(hours=8)
               try:
-                  for d in api("deployments?environment=github-pages&per_page=10"):
-                      if datetime.datetime.strptime(d["created_at"], "%Y-%m-%dT%H:%M:%SZ") >= since:
-                          state = (api(f"deployments/{d['id']}/statuses?per_page=1") or [{"state": "pending"}])[0]["state"]
-                          if state not in ("failure", "error"):
-                              return False, "這段時間已經更新過，或正在更新"
+                  new = [d for d in api("deployments?environment=github-pages&per_page=10") if datetime.datetime.strptime(d["created_at"], "%Y-%m-%dT%H:%M:%SZ") >= since]
+                  state = [(api(f"deployments/{d['id']}/statuses?per_page=1") or [{"state": "pending"}])[0]["state"] for d in new]  # 最新的在最前面
+                  if any(x not in ("success", "inactive", "failure", "error") for x in state):
+                      return False, "正在更新"
+                  if len(new) >= 3:  # 休市日不會有當天的盤前，不要一直重跑
+                      return False, "今天早上已經更新 3 次"
                   if any(r["status"] in ("queued", "pending", "waiting", "requested") for r in api("actions/workflows/update.yml/runs?per_page=10")["workflow_runs"]):
                       return False, "已經有更新在排隊，不要擠掉它"
+                  if new and state[0] in ("success", "inactive"):
+                      if written(now, api):
+                          return False, "當天的盤前已經上網"
+                      return True, "更新過，但還沒有當天的盤前，再試一次"
               except Exception as e:
                   return True, f"查不到更新紀錄，直接更新：{e}"
-              return True, "這段時間還沒更新過"
+              return True, "這段時間還沒更新成功"
 
           if __name__ == "__main__":
               now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(hours=8)

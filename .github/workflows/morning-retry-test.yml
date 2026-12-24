@@ -1,0 +1,80 @@
+name: 盤前檢查測試（不影響網站）
+on:
+  push:
+    branches: [morning-retry-test]
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q beautifulsoup4==4.12.3 pyyaml tzdata
+      - name: 排程檔讀得懂
+        run: |
+          python - <<'E'
+          import yaml
+          y = yaml.safe_load(open(".github/workflows/timer.yml", encoding="utf-8")); s = y[True]["schedule"]; j = y["jobs"]
+          print(len(s), "個排程", list(j), j["gate"]["if"], "|", j["update"]["if"], "|", j["update"]["uses"])
+          assert len(s) == 55 and list(y[True]) == ["schedule"] and y["permissions"] == {"contents": "write", "pages": "write", "id-token": "write"}
+          E
+      - if: always()
+        run: python .github/workflows/test_gate.py .github/workflows/timer.yml
+      - if: always()
+        run: python .github/workflows/test_dates.py .
+      - name: 用真的更新紀錄查一次
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          python - <<'E'
+          import datetime as d, re, textwrap
+          y = open(".github/workflows/timer.yml", encoding="utf-8").read()
+          n = {"__name__": "gate"}; exec(textwrap.dedent(re.search(r"        run: \|\n(.*?)\n  update:", y, re.S)[1]), n)
+          f = d.datetime.fromisoformat
+          for t, want in (("2026-12-24T08:30", "3 次"), ("2026-12-28T08:30", "還沒更新成功")):
+              go, why = n["decide"](f(t), n["api"]); print(t, go, why); assert want in why
+          for t, want in (("2026-12-24T08:30", True), ("2026-12-22T08:30", True), ("2026-12-23T08:30", False), ("2026-12-28T08:30", False)):
+              got = n["written"](f(t), n["api"]); print(t, "文件裡有當天盤前", got); assert got == want
+          E
+  gate:  # 和 timer.yml 一樣的接法：檢查說不用，後面就要跳過
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'E' > /tmp/gate.py
+          import re, textwrap
+          print(textwrap.dedent(re.search(r"        run: \|\n(.*?)\n  update:", open(".github/workflows/timer.yml", encoding="utf-8").read(), re.S)[1]))
+          E
+          python3 /tmp/gate.py
+  should-skip:
+    needs: gate
+    if: ${{ !cancelled() && needs.gate.outputs.go != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "檢查說要更新，所以跑到這裡"
+  old-cron:  # 原本的排程：檢查被略過
+    if: endsWith('19 0 * * 1-5', ' * * 0-4')
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.x.outputs.go }}
+    steps:
+      - id: x
+        run: echo "go=false" >> "$GITHUB_OUTPUT"
+  should-run:
+    needs: old-cron
+    if: ${{ !cancelled() && needs.old-cron.outputs.go != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "原本的排程照樣更新"

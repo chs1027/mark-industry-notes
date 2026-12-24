@@ -46,6 +46,9 @@ jobs:
         id: revenue
         continue-on-error: true
         run: python revenue.py
+      - name: 記錄題材階段
+        continue-on-error: true
+        run: python stage.py
       - name: 抓融資，做提醒
         continue-on-error: true
         timeout-minutes: 12

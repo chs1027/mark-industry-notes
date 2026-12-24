@@ -441,8 +441,9 @@ def industry_index(info, d):
         li += (f'<li><a class="card {t[1] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
                f'{f"<span>{t[2]}</span>" if t else ""}<p>{esc(info.get(k, ("", ""))[1])}</p></a></li>')
     body = f'<ul class="cards three">{li}</ul>'
+    days = [day(load(k)[0]) for k in INDUSTRY if k in info] or [""]  # 頁尾寫最近更新的那一頁的日期
     page("industry/", "產業", f"從 IC 設計、記憶體、散熱到雲端大廠，再加機器人、資安、低軌衛星、無人機，共 {len(INDUSTRY)} 個產業，每週六更新。",
-         body, top(f"{len(INDUSTRY)} 個產業", "每格是一個關鍵數字，點進去看營收、本益比、公司和風險。"))
+         body, top(f"{len(INDUSTRY)} 個產業", "每格是一個關鍵數字，點進去看營收、本益比、公司和風險。"), "", "最後更新 " + max(days).replace("-", "/") + "。")
 
 
 # ---------- 產業地圖 ----------
@@ -604,6 +605,26 @@ def tags(g, pages):
     return out
 
 
+def breadth(want):
+    """首頁「市場寬度」，由 breadth.py 產生，只描述現在。資料日期和首頁收盤日不同就不顯示"""
+    f = ROOT / "data/breadth.json"
+    if not f.exists():
+        return ""
+    b = json.loads(f.read_text("utf-8"))
+    if b["date"] != want:
+        return ""
+    say = {"普漲": "七成以上的股票都在自己的 20 日線上，是大家一起強。",
+           "過半偏強": "有一半以上的股票站上 20 日線。",
+           "少數撐盤": "加權指數在 20 日線上，但一半以上的股票在線下，是少數股票撐著。",
+           "過半偏弱": "加權指數在 20 日線下，一半以上的股票也在線下。",
+           "普遍偏弱": "加權指數在 20 日線下，七成以上的股票也在線下。"}[b["grade"]]
+    past = "、".join(f'{md(h["date"])} {h["pct"]:.0f}%' for h in b["hist"])
+    return (f'<section class="block breadth"><h2>📊 市場寬度</h2><p class=note>看是大家都漲，還是少數在撐。{md(b["date"])} 收盤，用證交所、櫃買中心收盤價計算。</p>'
+            f'<p class=bnum><em>{b["grade"]}</em><b>{b["pct"]:.0f}%</b> 的股票站上 20 日線（{b["n"]} 檔裡有 {b["above"]} 檔）</p>'
+            f'<div class=bbar aria-hidden=true><i style="width:{b["pct"]:.1f}%"></i></div><p>{say}當天上漲 {b["up"]} 檔、下跌 {b["down"]} 檔。</p>'
+            f'<p class=note>最近 5 個交易日：{past}。只算 20 日平均成交 1 億元以上、股價 10 元以上的上市櫃股票。這只說明現在，不預測之後漲跌。</p></section>')
+
+
 def home(d, info):
     sub, secs = load("daily")
     entries, recap, past = [], None, ""
@@ -687,6 +708,7 @@ def home(d, info):
     strip = "".join(f'<li class="card {k}"><b>{label}</b><div>' + ("".join(
         f'<span class=grp><a href="{{R}}groups/#{slug(g["name"])}">{soft(g["name"])}<small>{sign(g["st"]["ex"])}</small></a>{tags(g, pages)}</span>'
         for g in d["all"][k]) or "<i>這次沒有</i>") + "</div></li>" for k, label, _ in TIERS)
+    body += breadth(now.get("date"))
     body += (f"<section class=block><h2>🔥 產業熱度</h2><p class=note>{md(d['st']['date'])} 收盤。數字是最近 5 天比一般股票多漲或少漲幾 %，分級另外看 20 天和平常的波動。</p><ul class=strip>{strip}</ul></section>"
              f"<section class=block><h2>📈 這幾天的漲跌</h2><p class=note>紅色往上是漲，綠色往下是跌，長條越長漲跌越多。大盤是加權指數，產業是代表股的平均。</p><ul class=week>{week}</ul>"
              f"<div class=folds>{old}</div></section>")
@@ -708,7 +730,7 @@ def home(d, info):
     data = json.dumps([[x, a, b] for ds, a, b in ev for x in ds], ensure_ascii=False).replace("<", "\\u003c")
     body += (f'<section class=block id=soon hidden><h2>📅 接下來的日子</h2><ul class=dates></ul><p class=more><a href="{{R}}calendar/">看全部日子</a></p>'
              f"<script type=application/json>{data}</script></section>")
-    page("", "Mark 的產業觀察", title, body, head, "", "最後更新 " + day(sub).replace("-", "/") + "。")
+    page("", "Mark 的產業觀察", title, body, head, "", "最後更新 " + max(day(sub), now.get("date", "")).replace("-", "/") + "。")
 
 
 LAYOUT = (ROOT / "layout.html").read_text("utf-8")

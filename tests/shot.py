@@ -24,7 +24,7 @@ with sync_playwright() as p:
     for l in sorted(seen):
         base,_,f=l.partition('#'); r=g.request.get(base)
         if r.status!=200: print('BAD',l,r.status)
-        elif f and '/groups/' in base:
+        elif f and "/groups/" in base and not f.startswith("cold"):
             g.goto('about:blank'); g.goto(l,wait_until='load')
-            if not g.evaluate('!!document.querySelector(".panel.open")'): print('NOOPEN',l)
+            if not g.evaluate('!!document.querySelector(".hc.open,.wk[open]")'): print('NOOPEN',l)
     print('links',len(seen)); b.close()

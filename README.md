@@ -6,8 +6,8 @@
 
 | 頁面 | 內容 | 更新 |
 |---|---|---|
-| [首頁](https://chs1027.github.io/mark-industry-notes/) | 早上是盤前重點，收盤後換成當天漲跌；產業熱度、這幾天的漲跌、本週回顧 | 平日早上和收盤後 |
-| [產業熱度](https://chs1027.github.io/mark-industry-notes/groups/) | 現在哪個產業最熱，看 5 天和 20 天，並扣掉每個族群平常的波動 | 熱度每天收盤後自動算，文字每週五 |
+| [首頁](https://chs1027.github.io/mark-industry-notes/) | 早上是盤前重點，收盤後換成當天漲跌；最熱和最冷的產業、這幾天的漲跌、本週回顧 | 平日早上和收盤後 |
+| [產業熱度](https://chs1027.github.io/mark-industry-notes/groups/) | 熱度牆：73 個產業和 17 個題材，從最熱排到最冷，點一塊看說明；下面是每週觀察 | 熱度每天收盤後自動算，每週觀察每週五 |
 | [產業](https://chs1027.github.io/mark-industry-notes/industry/) | 18 個產業的數字、公司、動態和風險 | 每週六，營收走勢圖每月自動更新 |
 | [產業地圖](https://chs1027.github.io/mark-industry-notes/map/) | 一台 AI 伺服器從晶片到雲端的供應鏈 | 顏色跟著產業熱度變 |
 | [晶片課](https://chs1027.github.io/mark-industry-notes/chips/) | 晶片製造 16 堂課（PDF） | 不定期 |
@@ -37,7 +37,10 @@
 |---|---|
 | `pages.json` | 要抓哪些 Google 文件 |
 | `fetch.py` | 抓文件，存到 `data/docs/` |
-| `prices.py` | 抓證交所和櫃買中心的收盤價、法人買賣超、本益比，算產業熱度和位階（門檻在檔案最上面） |
+| `prices.py` | 抓證交所和櫃買中心的收盤價、法人買賣超、本益比，熱度的公式、分級和位階都在這裡（門檻在檔案最上面） |
+| `heat.py` | 用 `prices.py` 的公式算熱度牆：挑每個產業的代表股、排順序，存到 `data/heat/`。首頁、產業頁、產業地圖的熱度都讀這一份 |
+| `industry_classes.txt` | 熱度牆的分類表：哪家公司在哪個產業或題材（※ 是待確認，不當代表股） |
+| `產業內容.json` | 說明卡的文字：在做什麼、什麼會影響它、看什麼數據、公司和風險。還沒寫的產業不用放 |
 | `revenue.py` | 抓公開資訊觀測站的月營收，存到 `data/revenue.json` |
 | `margin.py` | 每天抓一次融資餘額（FinMind），標出「資增價跌」和「融資過熱」（連續 2 個交易日符合才標），判斷規則在 `margin_flag.py`，不影響產業熱度 |
 | `check.py` | 用官方資料核對產業頁寫的公司名稱、代號和營收，結果在 `data/check.json`（`unsure` 是沒辦法核對的句子） |
@@ -47,7 +50,8 @@
 | `site/chips/pdf/`、`site/trade/pdf/` | 兩門課的 PDF（單課和完整版） |
 | `site/assets/` | 顏色、版面（style.css）和互動（app.js） |
 | `data/history/` | 每週的關注度紀錄 |
-| `data/strength/` | 每天的產業熱度紀錄 |
+| `data/heat/` | 每天的熱度牆，網站顯示最新的一份 |
+| `data/strength/` | 每週觀察那些族群的每天紀錄（位階、法人、代表股漲跌），題材階段紀錄也用它 |
 | `backtest/` | 第一次回測：測試結果和計畫 |
 | `backtest/v2/` | 6 套熱度規則的比較，網站現在用的規則、公式和程式都在 [報告](backtest/v2/REPORT.md) |
 | `archive/` | 舊版的 PDF 和橫幅圖 |

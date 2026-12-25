@@ -1,26 +1,39 @@
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// 產業熱度：點一格展開原因
-const tiles = $$('.tile');
-const panelOf = t => document.getElementById(t.getAttribute('aria-controls'));
-const nameOf = t => panelOf(t).querySelector('h3').textContent;
-function toggle(tile) {
-  const same = tile.getAttribute('aria-expanded') === 'true';
-  tiles.forEach(t => { t.setAttribute('aria-expanded', 'false'); panelOf(t).classList.remove('open'); });
-  if (same) return history.replaceState(null, '', location.pathname);
-  tile.setAttribute('aria-expanded', 'true');
-  panelOf(tile).classList.add('open');
-  history.replaceState(null, '', '#' + encodeURIComponent(nameOf(tile)));
-  panelOf(tile).scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+// 產業熱度：點一塊，說明卡放在那一排下面。再點一次收起來，一次只開一張
+const heat = $$('.hb'), cardOf = t => document.getElementById(t.getAttribute('aria-controls'));
+let on = null;
+function place() {
+  const row = $$(':scope > .hb', on.parentElement).filter(t => t.offsetTop === on.offsetTop);
+  row[row.length - 1].after(cardOf(on));
 }
-if (tiles.length) {
-  tiles.forEach(t => t.addEventListener('click', () => toggle(t)));
+function shut() {
+  if (!on) return;
+  on.setAttribute('aria-expanded', 'false'); cardOf(on).classList.remove('open'); on = null;
+  history.replaceState(null, '', location.pathname);
+}
+function show(t) {
+  shut(); on = t; place();
+  t.setAttribute('aria-expanded', 'true'); cardOf(t).classList.add('open');
+  history.replaceState(null, '', '#' + encodeURIComponent(t.id));
+}
+if (heat.length) {
+  heat.forEach(t => {
+    t.addEventListener('click', () => { if (on === t) return shut(); show(t); cardOf(t).scrollIntoView({ block: 'nearest' }); });
+    cardOf(t).querySelector('button').addEventListener('click', () => { shut(); t.focus(); });
+  });
+  matchMedia('(min-width:1000px)').addEventListener('change', () => { if (!on) return; const c = cardOf(on); c.classList.remove('open'); place(); c.classList.add('open'); });
+}
+// 從別頁點過來：#t-名稱 打開熱度牆的那一塊，#族群名稱 打開「每週觀察」的那一塊
+if (document.body.classList.contains('heat')) {
   const fromHash = () => {
     let want = '';
-    try { want = decodeURIComponent(location.hash.slice(1)); } catch {}
-    const hit = want && tiles.find(t => nameOf(t) === want);
-    if (hit && hit.getAttribute('aria-expanded') !== 'true') toggle(hit);
+    try { want = decodeURIComponent(location.hash.slice(1)).replace(/\s/g, ''); } catch {}
+    const hit = want && document.getElementById(want);
+    if (!hit) return;
+    if (hit.matches('.hb')) { if (on !== hit) show(hit); hit.scrollIntoView(); }
+    if (hit.matches('.wk')) { hit.open = true; hit.scrollIntoView(); }
   };
   fromHash();
   addEventListener('hashchange', fromHash);

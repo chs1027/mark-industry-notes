@@ -45,6 +45,9 @@ jobs:
       - name: 算市場寬度
         continue-on-error: true
         run: python breadth.py
+      - name: 算熱度牆
+        continue-on-error: true
+        run: python heat.py
       - name: 抓月營收
         id: revenue
         continue-on-error: true

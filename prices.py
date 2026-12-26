@@ -112,10 +112,13 @@ def value(db):
 
 
 def insti(db):
-    """補上最近 5 個交易日外資、投信的買賣超（股數）：{日期: {代號: [外資, 投信]}}"""
-    box, new = db.setdefault("inst", {}), False
+    """補上最近 5 個交易日外資、投信的買賣超（股數）：{日期: {代號: [外資, 投信]}}
+
+    投信的數字下午先公布一次，晚上還會更正。所以當天 22 點以前抓的先用著，之後每次更新都重抓，到 22 點以後抓到的才算定案"""
+    box, final, new = db.setdefault("inst", {}), db.setdefault("inst_final", []), False
+    now = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H")
     for s in sorted(db["days"])[-5:]:
-        if s in box:
+        if s in box and s in final:
             continue
         a = get(f"{T}fund/T86?date={s.replace('-', '')}&selectType=ALLBUT0999&response=json")
         rows = {x["證券代號"].strip(): [num(x["外陸資買賣超股數(不含外資自營商)"]), num(x["投信買賣超股數"])]
@@ -125,10 +128,15 @@ def insti(db):
         ok = b.get("date") == s.replace("-", "") and len(t.get("fields") or []) == 24  # 欄名重複，照位置取：4 外資、13 投信
         otc = {x[0].strip(): [num(x[4]), num(x[13])] for x in t.get("data") or []} if ok else {}
         if len(rows) > 500 and len(otc) > 300:
-            box[s], new = {c: v for c, v in {**rows, **otc}.items() if re.fullmatch(r"[1-9]\d{3}", c)}, True
+            got = {c: v for c, v in {**rows, **otc}.items() if re.fullmatch(r"[1-9]\d{3}", c)}
+            done = now >= s + " 22"
+            new = new or done or got != box.get(s); box[s] = got
+            if done:
+                final.append(s)
         time.sleep(3)
     for s in sorted(box)[:-8]:
         del box[s]
+    final[:] = [s for s in final if s in box]
     return new
 
 

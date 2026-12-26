@@ -11,7 +11,13 @@ NAME = "TaiwanStockMarginPurchaseShortSale"
 
 def codes():
     known = json.loads((prices.ROOT / "data/revenue.json").read_text("utf-8"))["cos"]
-    return sorted(set(known) | {c for _, cs, _ in prices.group_codes() for c in cs})
+    return sorted(set(known) | {c for _, cs, _ in prices.group_codes() for c in cs} | weekly())
+
+
+def weekly():
+    """產業熱度頁「每週觀察」裡，由程式挑的代表股"""
+    from build import HEAT, WEEKLY
+    return {x[0] for v in WEEKLY.values() for w in v for x in HEAT.get("細節", {}).get(w, {}).get("stocks", [])}
 
 
 def balance(code, end):

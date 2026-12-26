@@ -79,7 +79,7 @@ def work(db, date=None):
         raise SystemExit(f"一般股票家數對不起來：prices.py {res['pool']}，heat.py {len(pool)}")
     old = P.compute(db, todo, days[-1 - BACK]) if len(days) - BACK >= P.NEED else None
     lv, _ = P.series({**db, "days": {s: db["days"][s] for s in days}}, days)
-    out = dict(date=res["date"], prev=old["date"] if old else "", base=base[-1], pool=res["pool"])
+    out = dict(date=res["date"], since=res["since"], prev=old["date"] if old else "", base=base[-1], pool=res["pool"])
     good = {n: st for n, st in res["groups"].items() if len(st["stocks"]) >= REPS - 1}  # 月中有一家剛好減資，少一家還可以算
     for k in KINDS:
         rows = [dict(name=n, short=short[n], big=big[n], **{x: good[n][x] for x in ("tier", "score", "ex", "ex20", "win")},
@@ -88,6 +88,11 @@ def work(db, date=None):
                 for n, v in who[k].items() if n in good]
         out[k] = sorted(rows, key=lambda r: (r["tier"], -r["score"], -r["ex"], r["name"]))
         out["先不排" + k] = {n: len(v) for n, v in sorted(who[k].items(), key=lambda x: (-len(x[1]), x[0])) if n not in good}
+    # 「每週觀察」用的位階和法人。先不排名的組，夠大的公司有 3 家以上也算一份，只拿來描述，不分級
+    few = [(n, v, []) for g in who.values() for n, v in g.items() if 3 <= len(v) < REPS]
+    out["細節"] = {n: dict(stage=x["stage"], d20=x["d20"], d60=x["d60"],
+                         stocks=[[c, names.get(c, c), v[1], *x["inst"].get(c, [])] for c, v in x["stocks"].items()])
+                 for n, x in {**good, **(P.compute(db, few, days[-1])["groups"] if few else {})}.items()}
     listed = {c for k in ("產業", "不排") for g in groups[k].values() for c in g}
     by = lambda cs: "、".join(c + names.get(c, "") for c in sorted(cs, key=lambda c: -act[c])) or "沒有"
     print(f"熱度牆算到 {out['date']}，代表股看 {out['base']} 為止 20 天，一般股票 {out['pool']} 家")

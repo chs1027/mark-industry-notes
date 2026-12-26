@@ -20,7 +20,7 @@ INDUSTRY = {"asic": ("IC 設計／ASIC", "IC 設計", "矽智財與客製晶片"
 PAGE_OF = {v[2]: k for k, v in INDUSTRY.items() if v[2]}  # 熱度牆的名稱 → 詳細頁
 # 每週觀察的族群（名稱裡有這個字） → 熱度牆的名稱。找不到的就不顯示標籤
 WEEKLY = {"記憶體": ["記憶體"], "光通訊": ["光通訊與矽光子"], "載板": ["印刷電路板與載板"], "電源": ["電源供應器", "散熱"], "網通": ["網通設備"], "面板": ["面板與電子紙"],
-          "機器人": ["機器人"], "資安": ["資安"], "低軌衛星": ["低軌衛星"], "無人機": ["無人機與軍工"]}
+          "機器人": ["機器人"], "資安": ["資安"], "低軌衛星": ["低軌衛星"], "無人機": ["無人機與軍工"], "防禦": ["金控與銀行", "貨櫃與散裝航運"]}
 THEME = ("robot", "security", "leo", "drone")  # 不在 AI 伺服器供應鏈上的題材，產業頁分開放
 OLD = {"族群追蹤": "groups/", "半導體": "industry/semi/", "記憶體": "industry/memory/", "abf載板與pcb": "industry/pcb/",
        "費半": "industry/sox/", "ai伺服器": "industry/server/", "ai伺服器/散熱": "industry/cooling/", "ai伺服器/電源": "industry/power/",
@@ -185,6 +185,27 @@ def stage_line(st):
     """位階：代表股離均線多遠"""
     side = lambda v, n: f"比 {n} 日均線{'高' if v >= 0 else '低'} {abs(v):.0f}%"
     return f"<p class=pos><b>{st['stage']}</b>：代表股{side(st['d20'], 20)}、{side(st['d60'], 60)}。</p>"
+
+
+def volume(v):
+    """買賣超張數，買紅賣綠"""
+    n = abs(v); t = f"{n / 10000:.1f} 萬" if n >= 10000 else f"{n:,}"
+    return f'<span class={"pu" if v > 0 else "pd" if v < 0 else "pz"}>{"+" if v > 0 else "−" if v < 0 else ""}{t}</span>'
+
+
+def reps(walls):
+    """每週觀察的代表股：和熱度牆同一組，由程式挑。每組一張小表加位階；還沒有資料就回傳空字串，改用文件寫的"""
+    got = [(w, HEAT.get("細節", {}).get(w)) for w in walls]; out = ""
+    for w, x in got:
+        if not x:
+            continue
+        rows = "".join(f"<tr><th scope=row>{esc(n)} <b>{c}</b></th><td>{pct(r)}</td>" + ("".join(f"<td>{volume(v)}</td>" for v in io) or "<td>—</td><td>—</td>") + "</tr>"
+                       for c, n, r, *io in x["stocks"])
+        few = f"<small>成交夠大的只有 {len(x['stocks'])} 家，所以不排名</small>" if not tag_of(w) else ""
+        head = f"<h4>{esc(spot(w)) if len(walls) > 1 else ''}{few}</h4>" if len(walls) > 1 or few else ""
+        out += (f'<section class=rp>{head}<table><thead><tr><th scope=col>代表股</th><th scope=col>5 天</th><th scope=col>外資</th><th scope=col>投信</th></tr></thead><tbody>{rows}</tbody></table>'
+                f"{stage_line(x)}</section>")
+    return out and f"<div class=rps>{out}</div>" + margin_box("、".join(f"{n} {c}" for _, x in got if x for c, n, *_ in x["stocks"]))
 
 
 def movers(d, hist):
@@ -432,15 +453,19 @@ def groups_page(d, hist):
         page_ = next((PAGE_OF[w] for w in walls_of(g["name"]) if w in PAGE_OF), "")
         url = g["url"] or (f"{{R}}industry/{page_}/" if page_ else "")
         more = f'<p class=more><a href="{esc(url)}">看這個產業的詳細頁</a></p>' if url else ""
-        return (f'<ul class=stk>{stocks(g["stocks"], g["st"])}</ul>{stage_line(g["st"]) if g["st"] else ""}{margin_box(g["stocks"])}{view}<dl>'
+        new = reps(walls_of(g["name"]))  # 算不出來才用文件寫的代表股
+        who = new or f'<ul class=stk>{stocks(g["stocks"], g["st"])}</ul>{stage_line(g["st"]) if g["st"] else ""}{margin_box(g["stocks"])}'
+        return (f'{who}{view}<dl>'
                 f'<div><dt>為什麼受關注 {"👀" * g["heat"]}</dt><dd>{esc(g["why"])}（關注度{mv}）</dd></div>'
-                f'<div><dt>法人動向</dt>{flow(g, st)}</div><div><dt>風險</dt><dd>{esc(g["risk"])}</dd></div>'
+                f'{"" if new else f"<div><dt>法人動向</dt>{flow(g, st)}</div>"}<div><dt>風險</dt><dd>{esc(g["risk"])}</dd></div>'
                 f'<div><dt>觀察重點</dt><dd>{esc(g["watch"])}</dd></div></dl>{more}')
+    span = (f"代表股和上面的熱度牆是同一組，由程式挑。漲跌、外資和投信買賣超都是 {md(HEAT['since'])}～{md(HEAT['date'])} 這 5 個交易日合計，買賣超的單位是張。" if HEAT.get("細節")
+            else f"公司後面的漲跌是到 {md(st['date'])} 為止的 5 天。")
     weekly = "".join(fold(g["name"], "", panel(g)) for g in d["groups"])
     for w in d["watch"]:  # 觀察名單
         codes, _, why = w[2].partition("；") if "★" in w[2] else ("", "", w[2]); s_ = st["groups"].get(w[0])
-        weekly += fold(w[0], "<small>觀察名單</small>", (f"<ul class=stk>{stocks(codes, s_)}</ul>" if codes else "") + (stage_line(s_) if s_ else "") + margin_box(codes) +
-                       f'<p>{esc(why.replace("熱度", "關注度").replace("🔥", "👀"))}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>')
+        weekly += fold(w[0], "<small>觀察名單</small>", (reps(walls_of(w[0])) or (f"<ul class=stk>{stocks(codes, s_)}</ul>" if codes else "") + (stage_line(s_) if s_ else "") + margin_box(codes)) +
+                       f'<p class=why>{esc(why.replace("熱度", "關注度").replace("🔥", "👀"))}</p><p class=note>{esc(w[1])} 移到觀察名單。</p>')
     word = lambda t: t.replace("❄️ 降溫最多", "❄️ 關注降最多").replace("🔥 最熱", "👀 最多人關注").replace("🔥", "👀").replace("降溫", "關注度下降")
     pts = "".join(f"<p><b>{esc(word(a))}</b>：{esc(word(b))}</p>" for a, b in d["cards"])
     bg = "".join(f"<p>{esc(s.strip())}。</p>" for p in d["bg"] for s in p.rstrip("。").split("。") if s.strip())
@@ -449,7 +474,7 @@ def groups_page(d, hist):
         keep = "熱度" in t if k == "h3" else keep
         t = t.replace("熱度", "關注度").replace("🔥", "👀")
         how += (f"<h3>{esc(t)}</h3>" if k == "h3" else f"<p>{esc(t)}</p>") if keep else ""
-    body = (f"{top_part}<section class=weekly><h2 class=part>📝 每週觀察</h2><p class=note>文字整理到 {md(d['date'])}，每週五更新。公司後面的漲跌是到 {md(st['date'])} 為止的 5 天。名稱旁的標籤是上面算出來的產業熱度。</p>"
+    body = (f"{top_part}<section class=weekly><h2 class=part>📝 每週觀察</h2><p class=note>文字整理到 {md(d['date'])}，每週五更新。{span}名稱旁的標籤是上面算出來的產業熱度。</p>"
             f"<div class=wks>{weekly}</div>{movers(d, hist)}"
             f"<div class=folds><details><summary>📌 {md(d['date'])} 的重點與盤勢</summary><p><b>一句話</b>：{esc(d['headline'])}</p>{pts}{bg}</details>"
             f"<details><summary>📏 位階和關注度怎麼看</summary>{how}</details></div></section>")

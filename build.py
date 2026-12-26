@@ -3,7 +3,7 @@
 import html, json, pathlib, re, subprocess
 from urllib.parse import quote, unquote
 from bs4 import BeautifulSoup
-import prices
+import heat, prices
 
 ROOT = pathlib.Path(__file__).parent
 SITE = "https://chs1027.github.io/mark-industry-notes/"
@@ -193,7 +193,7 @@ def volume(v):
     return f'<span class={"pu" if v > 0 else "pd" if v < 0 else "pz"}>{"+" if v > 0 else "−" if v < 0 else ""}{t}</span>'
 
 
-def reps(walls):
+def reps(walls, few=True):
     """每週觀察的代表股：和熱度牆同一組，由程式挑。每組一張小表加位階；還沒有資料就回傳空字串，改用文件寫的"""
     got = [(w, HEAT.get("細節", {}).get(w)) for w in walls]; out = ""
     for w, x in got:
@@ -201,10 +201,10 @@ def reps(walls):
             continue
         rows = "".join(f"<tr><th scope=row>{esc(n)} <b>{c}</b></th><td>{pct(r)}</td>" + ("".join(f"<td>{volume(v)}</td>" for v in io) or "<td>—</td><td>—</td>") + "</tr>"
                        for c, n, r, *io in x["stocks"])
-        few = f"<small>成交夠大的只有 {len(x['stocks'])} 家，所以不排名</small>" if not tag_of(w) else ""
-        head = f"<h4>{esc(spot(w)) if len(walls) > 1 else ''}{few}</h4>" if len(walls) > 1 or few else ""
+        tell = f"<small>成交夠大的只有 {len(x['stocks'])} 家，所以不排名</small>" if few and not tag_of(w) else ""
+        head = f"<h4>{esc(spot(w)) if len(walls) > 1 else ''}{tell}</h4>" if len(walls) > 1 or tell else ""
         out += (f'<section class=rp>{head}<table><thead><tr><th scope=col>代表股</th><th scope=col>5 天</th><th scope=col>外資</th><th scope=col>投信</th></tr></thead><tbody>{rows}</tbody></table>'
-                f"{stage_line(x)}</section>")
+                f"{stage_line(x) if len(x['stocks']) > 2 else ''}</section>")
     return out and f"<div class=rps>{out}</div>" + margin_box("、".join(f"{n} {c}" for _, x in got if x for c, n, *_ in x["stocks"]))
 
 
@@ -367,13 +367,18 @@ def firms(st, x):
             (f"<p class=so>公司說明的來源：{src}</p>" if src else ""))
 
 
+def verdict(st):
+    """只看分數會是哪一級；和實際不同時說明原因"""
+    t = st["tier"]; raw = next((a for v, a in prices.LEVELS if st["score"] >= v), "d")
+    return "" if raw == t else f"分數夠高，但 5 天和 20 天沒有都贏，所以算{NAMES[t]}。" if raw < t else f"分數很低，但 5 天和 20 天沒有都輸，所以算{NAMES[t]}。"
+
+
 def heat_card(kind, st, no, at, weekly):
     more = lambda v: "多漲" if v >= 0 else "少漲"
     k, s, t, name, x = len(st["stocks"]), st["short"], st["tier"], st["name"], NOTES.get(st["name"], {})
     then = f"，{md(HEAT['prev'])} 是{NAMES[st['was']]}" if moved(st) else ""
-    raw = next((a for v, a in prices.LEVELS if st["score"] >= v), "d")  # 只看分數會是哪一級；和實際不同時說明原因
-    why = "" if raw == t else f"分數夠高，但 5 天和 20 天沒有都贏，所以算{NAMES[t]}。" if raw < t else f"分數很低，但 5 天和 20 天沒有都輸，所以算{NAMES[t]}。"
-    go = ([f'<a href="{{R}}industry/{PAGE_OF[name]}/">看詳細頁</a>'] if name in PAGE_OF else []) + ([f'<a href="#{slug(spot(weekly))}">看每週觀察</a>'] if weekly else [])
+    why = verdict(st)
+    go = ([f'<a href="{{R}}industry/{page_of(name)}/">看詳細頁</a>'] if page_of(name) else []) + ([f'<a href="#{slug(spot(weekly))}">看每週觀察</a>'] if weekly else [])
     return (f'<article class=hc id=h{no}><div><div class=r><div><h4>{soft(name)}</h4>{f"<p>方塊上寫「{esc(s)}」</p>" if s != name else ""}'
             f"<p>{st['big'] + '類，' if st['big'] else ''}{len(HEAT[kind])} 個{kind}排第 {at}</p><div class=dots>{'<i class=w></i>' * st['win']}{'<i></i>' * (k - st['win'])}</div><p>{k} 檔代表股，{st['win']} 檔贏一般股票</p></div>"
             f"<div><div class=big>{sign(st['ex'])}</div><p>5 天比一般股票{more(st['ex'])}</p></div></div>"
@@ -559,12 +564,25 @@ def worth(v):
     return f'<div class=yoy>{a}{f"，<span class=nb>股價淨值比 {v[1]:.1f}</span>" if v[1] else ""}</div>'
 
 
+def both(name, key):
+    """主要的一份加上 _more（其他產業頁的代表股）。同一家公司以主要的為準"""
+    out = {}
+    for f in (ROOT / f"data/{name}_more.json", ROOT / f"data/{name}.json"):
+        if f.exists():
+            out.update(json.loads(f.read_text("utf-8"))[key])
+    return out
+
+
+def money(v):
+    e = v / 1e5
+    return f"{e / 1e4:.2f} 兆元" if e >= 1e4 else f"{e:,.0f} 億元" if e >= 1000 else f"{e:,.1f} 億元" if e >= 10 else f"{e:.2f} 億元"
+
+
 def revenue_block(codes):
     """每家公司近 13 個月的月營收長條圖，資料來自公開資訊觀測站"""
-    f = ROOT / "data/revenue.json"
-    cos = json.loads(f.read_text("utf-8"))["cos"] if f.exists() else {}
+    cos = both("revenue", "cos")
     f = ROOT / "data/pe.json"
-    pe = json.loads(f.read_text("utf-8")) if f.exists() else {"date": "", "v": {}}
+    pe = {"date": json.loads(f.read_text("utf-8"))["date"] if f.exists() else "", "v": both("pe", "v")}
     mg = margin(); shown = {mg[c]["flag"] for c in codes if c in mg and len(cos.get(c, {}).get("m", {})) >= 3}
     how = "".join(f"<p><em>{k}</em>{v}</p>" for k, v in MARGIN_HOW.items() if k in shown)
     how = f'<div class=mghow>{how}<p>連續 2 個交易日都符合才會標。融資和股價都是跟 20 個交易日前比，股價已扣掉除息。融資資料來自 FinMind。</p></div>' if how else ""
@@ -574,8 +592,7 @@ def revenue_block(codes):
         if len(m) < 3:
             continue
         ks = sorted(m)[-13:]; big = max(m[x][0] for x in ks) or 1; last = ks[-1]; v, y = m[last]
-        e = v / 1e5
-        val = f"{e / 1e4:.2f} 兆元" if e >= 1e4 else f"{e:,.0f} 億元" if e >= 1000 else f"{e:,.1f} 億元" if e >= 10 else f"{e:.2f} 億元"
+        val = money(v)
         top = len(ks) == 13 and v == big
         bars = "".join(f'<i class="{"now" if x == last else ""}" style="--v:{m[x][0] / big:.3f};--k:{i}" title="{x.replace("-", "/")}：{m[x][0] / 1e5:,.2f} 億元"></i>' for i, x in enumerate(ks))
         li += (f'<li data-seen><div><strong>{esc(cos[c]["name"])} <b>{c}</b></strong><span>{int(last[5:])} 月 {val}</span>'
@@ -644,16 +661,101 @@ def industry_page(k):
     return re.sub("<[^>]+>", "", intro), first
 
 
+# ---------- 其他產業頁：沒有每週整理的產業，整頁由程式用真的資料產生 ----------
+CLASSES = heat.read_classes()  # (分組, 公司名稱, 待確認, 短名, 大類)
+URLS = json.loads((ROOT / "industry_urls.json").read_text("utf-8"))  # 短名 → 網址。新的產業要先在這裡取名字
+
+
+def page_of(name):
+    """熱度牆的名稱 → 產業頁的網址。沒有就回傳空字串"""
+    return PAGE_OF.get(name) or URLS.get(CLASSES[3].get(name, ""), "")
+
+
+def size_of(kind, name):
+    """成交夠大的公司有幾家"""
+    t = tag_of(name)
+    return t["enough"] if t else HEAT.get("先不排" + kind, {}).get(name, 0)
+
+
+def plain_page(kind, name):
+    groups, names, unsure, short, big = CLASSES
+    codes, t, x, note, n = groups[kind][name], tag_of(name), HEAT.get("細節", {}).get(name), NOTES.get(name, {}), size_of(kind, name)
+    block = lambda h, b, s="": f"<section class=block><h2>{h}</h2>{f'<p class=note>{s}</p>' if s else ''}{b}</section>"
+    more = lambda v: "多漲" if v >= 0 else "少漲"
+    body = ""
+    if note:
+        ul = lambda v: f"<ul class=dotted>{v}</ul>"
+        body += block("📖 認識這個產業", "<ul class='cells know'>" + f"<li><strong>在做什麼</strong><p>{esc(note['做'])}</p></li>"
+                      f"<li><strong>什麼會影響它</strong>{ul(''.join(f'<li>{esc(v)}</li>' for v in note['影響']))}</li>"
+                      f"<li><strong>看什麼數據</strong>{ul(''.join(f'<li><b>{esc(a)}</b>：{esc(b)}</li>' for a, b in note['數據']))}</li></ul>")
+    if t:
+        then = f"，{md(HEAT['prev'])} 是{NAMES[t['was']]}" if moved(t) else ""
+        body += block("🔥 股價熱度", f"<div class=hx><div class=two><p><b>{sign(t['ex'])}</b>5 天比一般股票{more(t['ex'])}</p><p><b>{sign(t['ex20'])}</b>20 天比一般股票{more(t['ex20'])}</p></div>"
+                      f"<div>{chart(t['line'])}<div class=ax><span>20 天前</span><span>虛線是一般股票</span><span>{md(HEAT['date'])}</span></div></div>"
+                      f"<p>現在是<b>{NAMES[t['tier']]}</b>{then}。{len(t['stocks'])} 檔代表股，{t['win']} 檔贏一般股票。{verdict(t)}</p></div>"
+                      f'<p class=more><a href="{{R}}{tile_url(name)}">在熱度牆上看</a></p>', f"{md(HEAT['date'])} 收盤，來源是證交所和櫃買中心。")
+    if x:
+        few = "" if t else f"成交夠大的只有 {n} 家，不到 5 家先不排熱度，免得一檔股票拉歪整組。"
+        body += block("📌 代表股", reps([name], few=False), f"{few}成交金額最大的 5 家，每月換一次，由程式挑。漲跌、外資和投信買賣超是 {md(HEAT['since'])}～{md(HEAT['date'])} 這 5 個交易日合計，單位是張。")
+        body += revenue_block([s[0] for s in x["stocks"]])
+    if note.get("風險"):
+        body += block("⚠️ 要觀察的風險", f"<p>{esc(note['風險'])}</p>")
+    star = {s[0] for s in x["stocks"]} if x else set()
+    li = "".join(f"<li{' class=key' if c in star else ''}>{esc(names.get(c, c))} <b>{c}</b>{'<small>待確認</small>' if c in unsure else ''}</li>" for c in sorted(codes, key=lambda c: (c not in star, c in unsure)))
+    body += block(f"🏭 全部公司（{len(codes)} 家）", f"<ul class=all>{li}</ul>", "粗體是代表股。" + ("標「待確認」的公司，分類還沒定案。" if unsure & set(codes) else ""))
+    badge = f'<a class="badge {t["tier"]}" href="{{R}}{tile_url(name)}">產業熱度：<b>{NAMES[t["tier"]]}</b></a>' if t else ""
+    where = f"{big[name]}類，" if big[name] else "題材，"
+    say = f"{where}分類表裡有 {len(codes)} 家公司，成交夠大的有 {n} 家。"
+    page(f"industry/{page_of(name)}/", soft_name(name), f"{name}：{say}看股價熱度、代表股、月營收和全部公司。", body,
+         f'<p class=back><a href="{{R}}industry/">← 全部產業</a></p><div class=top><h1>{soft(name)}</h1>{badge}</div><p class=intro>{esc(note.get("做") or say) if not note else say}</p>',
+         "", f"股價到 {HEAT['date'].replace('-', '/')} 收盤。" if HEAT else "")
+
+
+def soft_name(name):
+    return CLASSES[3].get(name, name)
+
+
 def industry_index(info):
-    li = ""
-    for k, (name, _, wall) in INDUSTRY.items():
-        t = tag_of(wall)
-        li += (f'<li><a class="card side {"s" + t["tier"] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
-               f'{f"<span class='badge {t["tier"]}'>{NAMES[t["tier"]]}</span>" if t else ""}<p>{numbers(esc(info.get(k, ("", ""))[1]))}</p></a></li>')
-    body = f'<ul class="cards three">{li}</ul>'
+    groups, names, unsure, short, big = CLASSES
+    cos, secs = both("revenue", "cos"), {}
+
+    def card(url, title, tier, line, words, week):
+        return (f'<li data-k="{esc(words)}"{" data-w" if week else ""}><a class="card side {"s" + tier if tier else ""}" href="{{R}}industry/{url}/"><strong>{soft(title)}</strong>'
+                f'{f"<span class='badge {tier}'>{NAMES[tier]}</span>" if tier else ""}<p>{line}</p></a></li>')
+
+    def line_of(kind, name):
+        """成交最大、有月營收的那一家代表股；都沒有就寫幾家公司"""
+        for c, n, *_ in HEAT.get("細節", {}).get(name, {}).get("stocks", []):
+            m = cos.get(c, {}).get("m", {})
+            if m:
+                k = max(m); v, y = m[k]
+                return numbers(esc(f"{n} {int(k[5:])} 月營收 {money(v)}" + (f"，年{'增' if y >= 0 else '減'} {abs(y):.1f}%" if y is not None else "")))
+        return f"{len(groups[kind][name])} 家公司"
+
+    def fits(text, codes):
+        """每週整理的第一個關鍵數字，講的如果是別組的公司，就不放在這張卡片上"""
+        said = [c for c, n in names.items() if len(n) > 1 and text.startswith(n)]
+        return not said or any(c in codes for c in said)
+
+    for kind in ("產業", "題材"):
+        for name, codes in groups[kind].items():
+            k, t = PAGE_OF.get(name), tag_of(name); rich = k in info
+            if not page_of(name) or (k and not rich):
+                print(f"::warning::{name} 沒有網址或這次沒做出來，列表先不放"); continue
+            words = " ".join([name, short[name], INDUSTRY[k][0] if k else ""] + [names.get(c, "") + c for c in codes]).lower()
+            secs.setdefault(big[name] if kind == "產業" else "題材", []).append(
+                card(page_of(name), name, t["tier"] if t else "", numbers(esc(info[k][1])) if rich and fits(info[k][1], codes) else line_of(kind, name), words, rich))
+    secs["美國"] = [card(k, INDUSTRY[k][0], "", numbers(esc(info[k][1])), INDUSTRY[k][0].lower(), True) for k in ("cloud", "sox") if k in info]
+    n = len(groups["產業"]); chips = body = ""
+    for i, (b, v) in enumerate(secs.items()):
+        chips += f"<a href=#g{i}>{esc(b)} <small>{len(v)}</small></a>"
+        note = "<p class=note>同一家公司可能同時在好幾個題材裡。</p>" if b == "題材" else ""
+        body += f'<section class="block grp" id=g{i}><h2>{esc(b)}</h2>{note}<ul class="cards three small">{"".join(v)}</ul></section>'
+    find = ('<div class="find ind"><label for=fi>找</label><input id=fi type=search placeholder="產業、公司或代號，例如 聯發科" autocomplete=off><p id=fn role=status></p></div>'
+            f'<nav class=chips aria-label=分類><button type=button id=fw aria-pressed=false>📰 每週整理 <small>{len(info)}</small></button>{chips}</nav>')
     days = [day(load(k)[0]) for k in INDUSTRY if k in info] or [""]  # 頁尾寫最近更新的那一頁的日期
-    page("industry/", "產業", f"從 IC 設計、記憶體、散熱到雲端大廠，再加機器人、資安、低軌衛星、無人機，共 {len(INDUSTRY)} 個產業，每週六更新。",
-         body, top(f"{len(INDUSTRY)} 個產業", "標籤是股價熱度，內文是公司或產業的關鍵數字，兩個看的不一樣。"), "", "最後更新 " + max(days).replace("-", "/") + "。")
+    page("industry/", "產業", f"台股 {n} 個產業和 {len(groups['題材'])} 個題材，每個都能看股價熱度、代表股、月營收和有哪些公司。", find + body,
+         top(f"{n} 個產業", "標籤是股價熱度，內文是公司或產業的關鍵數字，兩個看的不一樣。沒有標籤的，是成交夠大的公司太少，先不排。"), "", "最後更新 " + max(days + [HEAT.get("date", "")]).replace("-", "/") + "。")
 
 
 # ---------- 產業地圖 ----------
@@ -946,6 +1048,10 @@ if __name__ == "__main__":
     guard("產業熱度頁", ["groups"], lambda: groups_page(data, history(data)))
     info = {k: guard(f"產業頁 {INDUSTRY[k][0]}", [k], lambda k=k: industry_page(k)) for k in INDUSTRY}
     info = {k: v for k, v in info.items() if v}
+    for kind in ("產業", "題材"):
+        for name in CLASSES[0][kind]:
+            if name not in PAGE_OF and page_of(name):
+                guard(f"產業頁 {name}", [], lambda kind=kind, name=name: plain_page(kind, name))
     guard("產業總覽", [], lambda: industry_index(info))
     guard("產業地圖", [], lambda: map_page())
     guard("重要日子", ["calendar"], calendar_page)

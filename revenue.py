@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 ROOT = pathlib.Path(__file__).parent
 OUT, KEEP = ROOT / "data/revenue.json", 26
+MORE, SHORT = ROOT / "data/revenue_more.json", 13  # 其他產業頁的代表股，只留 13 個月。分開存，核對和融資提醒只看 OUT 那一份
 ROW = re.compile(r"<td align=center>\s*(\d{4})\s*</td>\s*<td align=left>(.*?)</td>((?:\s*<td nowrap>.*?</td>){8})", re.S | re.I)
 
 
@@ -16,6 +17,12 @@ def codes():
     import prices
     out |= {c for g in prices.group_codes() for c in g[1]}  # 題材的代表股也要，stage.py 會用到
     return out
+
+
+def more_codes():
+    """熱度牆上每個產業的代表股，OUT 那份已經有的不用重複"""
+    f = max((ROOT / "data/heat").glob("*.json"), default=None)
+    return {s[0] for x in json.loads(f.read_text("utf-8")).get("細節", {}).values() for s in x["stocks"]} if f else set()
 
 
 def month(ym):
@@ -52,6 +59,7 @@ def month(ym):
 
 if __name__ == "__main__":
     db = json.loads(OUT.read_text("utf-8")) if OUT.exists() else {"cos": {}}
+    ex = json.loads(MORE.read_text("utf-8")) if MORE.exists() else {"cos": {}}
     now = datetime.now(timezone(timedelta(hours=8)))
     y, m, months = now.year, now.month, []
     while len(months) < KEEP:
@@ -59,27 +67,32 @@ if __name__ == "__main__":
         if m == 0:
             y, m = y - 1, 12
         months.append(f"{y}-{m:02d}")
-    want = codes()
+    want = codes(); also = more_codes() - want
     for i, ym in enumerate(months):
-        lack = [c for c in want if ym not in db["cos"].get(c, {}).get("m", {}) and c not in db.get("none", {}).get(ym, [])]
-        if not lack:
+        miss_in = lambda d, cs: [c for c in cs if ym not in d["cos"].get(c, {}).get("m", {}) and c not in d.get("none", {}).get(ym, [])]
+        if not miss_in(db, want) and not (i < SHORT and miss_in(ex, also)):
             continue
         try:
             got, full = month(ym)
         except Exception as e:
             print(f"::warning::{ym} 月營收沒抓到：{e!r}"); continue
-        for c in want & set(got):
-            o = db["cos"].setdefault(c, {"name": got[c][0], "m": {}})
-            o["m"][ym] = list(got[c][1:])
-            if "\ufffd" not in got[c][0]:
-                o["name"] = got[c][0]
+        for d, cs in ((db, want), (ex, also if i < SHORT else set())):
+            for c in cs & set(got):
+                o = d["cos"].setdefault(c, {"name": got[c][0], "m": {}})
+                o["m"][ym] = list(got[c][1:])
+                if "\ufffd" not in got[c][0]:
+                    o["name"] = got[c][0]
         miss = sorted(want - set(got))
         if not full:  # 可能是官網暫時沒給，下次再抓
             print(f"::warning::{ym} 有一頁月營收是空的，下次再補")
         elif i or now.day > 15:  # 過了公布期限還沒有的，就是沒有（例如還沒上市），不用一直抓
             db.setdefault("none", {})[ym] = miss
+            if i < SHORT:
+                ex.setdefault("none", {})[ym] = sorted(also - set(got))
         print(ym, "公司", len(want & set(got)), "沒有", miss)
-    for o in db["cos"].values():
-        o["m"] = {k: o["m"][k] for k in sorted(o["m"])[-KEEP:]}
-    db["none"] = {k: v for k, v in db.get("none", {}).items() if k in months}
-    OUT.write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")).replace('},"', '},\n"') + "\n", "utf-8")
+    ex["cos"] = {c: o for c, o in ex["cos"].items() if c in also}  # 換掉的代表股不留
+    for d, f, keep in ((db, OUT, KEEP), (ex, MORE, SHORT)):
+        for o in d["cos"].values():
+            o["m"] = {k: o["m"][k] for k in sorted(o["m"])[-keep:]}
+        d["none"] = {k: v for k, v in d.get("none", {}).items() if k in months[:keep]}
+        f.write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")).replace('},"', '},\n"') + "\n", "utf-8")

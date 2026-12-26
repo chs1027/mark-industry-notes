@@ -88,8 +88,8 @@ def work(db, date=None):
                 for n, v in who[k].items() if n in good]
         out[k] = sorted(rows, key=lambda r: (r["tier"], -r["score"], -r["ex"], r["name"]))
         out["先不排" + k] = {n: len(v) for n, v in sorted(who[k].items(), key=lambda x: (-len(x[1]), x[0])) if n not in good}
-    # 「每週觀察」用的位階和法人。先不排名的組，夠大的公司有 3 家以上也算一份，只拿來描述，不分級
-    few = [(n, v, []) for g in who.values() for n, v in g.items() if 3 <= len(v) < REPS]
+    # 「每週觀察」和產業頁用的位階和法人。先不排名的組也算一份，只拿來描述，不分級
+    few = [(n, v, []) for g in who.values() for n, v in g.items() if 0 < len(v) < REPS]
     out["細節"] = {n: dict(stage=x["stage"], d20=x["d20"], d60=x["d60"],
                          stocks=[[c, names.get(c, c), v[1], *x["inst"].get(c, [])] for c, v in x["stocks"].items()])
                  for n, x in {**good, **(P.compute(db, few, days[-1])["groups"] if few else {})}.items()}
@@ -107,6 +107,10 @@ if __name__ == "__main__":
     w = work(json.loads(gzip.decompress(P.STORE.read_bytes())), next(iter(sys.argv[1:]), None))
     for k in KINDS:
         print(f"{k}排名 {len(w[k])} 個，先不排 {len(w['先不排' + k])} 個：", "、".join(f"{i}{r['short']}" for i, r in enumerate(w[k], 1)))
+    pe = json.loads(gzip.decompress(P.STORE.read_bytes())).get("pe")  # 產業頁用的本益比，只存有列出來的公司
+    if pe:
+        mine = sorted({s[0] for x in w["細節"].values() for s in x["stocks"]} & set(pe["v"]))
+        (P.ROOT / "data/pe_more.json").write_text(json.dumps({"date": pe["date"], "v": {c: pe["v"][c] for c in mine}}, ensure_ascii=False) + "\n", "utf-8")
     OUT.mkdir(parents=True, exist_ok=True)
     body = json.dumps(w, ensure_ascii=False, indent=1)
     (OUT / f"{w['date']}.json").write_text(re.sub(r"\[\s+([^\[\]{}]*?)\s+\]", lambda m: "[" + " ".join(m[1].split()) + "]", body) + "\n", "utf-8")

@@ -8,7 +8,7 @@
 |---|---|---|
 | [首頁](https://chs1027.github.io/mark-industry-notes/) | 早上是盤前重點，收盤後換成當天漲跌；最熱和最冷的產業、這幾天的漲跌、本週回顧 | 平日早上和收盤後 |
 | [產業熱度](https://chs1027.github.io/mark-industry-notes/groups/) | 熱度牆：73 個產業和 17 個題材，從最熱排到最冷，點一塊看說明；下面是每週觀察 | 熱度每天收盤後自動算，每週觀察每週五 |
-| [產業](https://chs1027.github.io/mark-industry-notes/industry/) | 18 個產業的數字、公司、動態和風險 | 每週六，營收走勢圖每月自動更新 |
+| [產業](https://chs1027.github.io/mark-industry-notes/industry/) | 73 個產業和 17 個題材，可以搜尋公司。18 頁有每週整理的動態和風險，其他頁由程式產生：股價熱度、代表股、月營收、全部公司 | 股價每天、每週整理每週六、營收每月 |
 | [產業地圖](https://chs1027.github.io/mark-industry-notes/map/) | 一台 AI 伺服器從晶片到雲端的供應鏈 | 顏色跟著產業熱度變 |
 | [晶片課](https://chs1027.github.io/mark-industry-notes/chips/) | 晶片製造 16 堂課（PDF） | 不定期 |
 | [交易課](https://chs1027.github.io/mark-industry-notes/trade/) | 台股波段交易入門 12 堂課（PDF） | 不定期 |
@@ -41,7 +41,8 @@
 | `heat.py` | 用 `prices.py` 的公式算熱度牆：挑每個產業的代表股、排順序，存到 `data/heat/`。首頁、產業頁、產業地圖的熱度都讀這一份 |
 | `industry_classes.txt` | 熱度牆的分類表：哪家公司在哪個產業或題材（※ 是待確認，不當代表股） |
 | `產業內容.json` | 說明卡的文字：在做什麼、什麼會影響它、看什麼數據、公司和風險。還沒寫的產業不用放 |
-| `revenue.py` | 抓公開資訊觀測站的月營收，存到 `data/revenue.json` |
+| `industry_urls.json` | 其他產業頁的網址。分類表加新的產業時，要在這裡取一個英文名字 |
+| `revenue.py` | 抓公開資訊觀測站的月營收，存到 `data/revenue.json`。其他產業頁的代表股放在 `data/revenue_more.json` |
 | `margin.py` | 每天抓一次融資餘額（FinMind），標出「資增價跌」和「融資過熱」（連續 2 個交易日符合才標），判斷規則在 `margin_flag.py`，不影響產業熱度 |
 | `check.py` | 用官方資料核對產業頁寫的公司名稱、代號和營收，結果在 `data/check.json`（`unsure` 是沒辦法核對的句子） |
 | `build.py` | 用抓到的內容產生所有頁面 |

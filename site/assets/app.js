@@ -113,3 +113,27 @@ if (q) q.addEventListener('input', () => {
   document.querySelector('.chips').hidden = !!key;
   document.getElementById('qn').textContent = key ? (hits ? `找到 ${hits} 個` : '沒有這個詞') : '';
 });
+
+// 產業列表：找產業、公司或代號，也可以只看每週整理的
+const fi = document.getElementById('fi');
+if (fi) {
+  const fw = document.getElementById('fw'), say = document.getElementById('fn');
+  const run = () => {
+    const key = fi.value.trim().toLowerCase(), week = fw.getAttribute('aria-pressed') === 'true';
+    let hits = 0;
+    $$('.grp').forEach(s => {
+      let any = false;
+      $$('li[data-k]', s).forEach(li => {
+        const ok = (!key || li.dataset.k.includes(key)) && (!week || 'w' in li.dataset);
+        li.hidden = !ok;
+        if (ok) { any = true; hits++; }
+      });
+      s.hidden = !any;
+    });
+    $$('.chips a').forEach(a => { a.hidden = document.querySelector(a.getAttribute('href')).hidden; });
+    say.textContent = key ? (hits ? `找到 ${hits} 個` : '沒有找到') : '';
+  };
+  fi.addEventListener('input', run);
+  fw.addEventListener('click', () => { fw.setAttribute('aria-pressed', fw.getAttribute('aria-pressed') !== 'true'); run(); });
+  run();
+}

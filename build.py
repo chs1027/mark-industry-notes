@@ -653,7 +653,7 @@ def industry_index(info):
     body = f'<ul class="cards three">{li}</ul>'
     days = [day(load(k)[0]) for k in INDUSTRY if k in info] or [""]  # 頁尾寫最近更新的那一頁的日期
     page("industry/", "產業", f"從 IC 設計、記憶體、散熱到雲端大廠，再加機器人、資安、低軌衛星、無人機，共 {len(INDUSTRY)} 個產業，每週六更新。",
-         body, top(f"{len(INDUSTRY)} 個產業", "每格是一個關鍵數字，點進去看營收、本益比、公司和風險。"), "", "最後更新 " + max(days).replace("-", "/") + "。")
+         body, top(f"{len(INDUSTRY)} 個產業", "標籤是股價熱度，內文是公司或產業的關鍵數字，兩個看的不一樣。"), "", "最後更新 " + max(days).replace("-", "/") + "。")
 
 
 # ---------- 產業地圖 ----------

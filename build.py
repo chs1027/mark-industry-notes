@@ -291,7 +291,7 @@ def paint(rows):
     out = {}
     for t in NAMES:
         v = [x for x in rows if x["tier"] == t]
-        out.update({x["name"]: f"background:{c};color:{'#0B2240' if t in 'ab' else '#fff'}" for x, c in zip(v, shades(t, len(v)))})
+        out.update({x["name"]: f"background:{c};color:{'#0A1F3B' if t in 'ab' else '#fff'}" for x, c in zip(v, shades(t, len(v)))})
     return out
 
 
@@ -345,8 +345,8 @@ def chart(v):
     hi = max(max(v), 0); sp = max(hi - min(min(v), 0), 1)
     X, Y = lambda i: P + (W - 2 * P) * i / (len(v) - 1), lambda a: P + (H - 2 * P) * (hi - a) / sp
     pts, z = " ".join(f"{X(i):.1f},{Y(a):.1f}" for i, a in enumerate(v)), Y(0)
-    return (f'<svg viewBox="0 0 {W} {H}" aria-hidden=true><polygon points="{X(0):.1f},{z:.1f} {pts} {X(len(v) - 1):.1f},{z:.1f}" fill="{"#FBE3B0" if v[-1] > 0 else "#D5DEEA"}"/>'
-            f'<line x1="0" x2="{W}" y1="{z:.1f}" y2="{z:.1f}" stroke="#93A3B8" stroke-width="2" stroke-dasharray="4 5"/>'
+    return (f'<svg viewBox="0 0 {W} {H}" aria-hidden=true><polygon points="{X(0):.1f},{z:.1f} {pts} {X(len(v) - 1):.1f},{z:.1f}" fill="{"#F9DFA8" if v[-1] > 0 else "#DDE6F1"}"/>'
+            f'<line x1="0" x2="{W}" y1="{z:.1f}" y2="{z:.1f}" stroke="#6F93BF" stroke-width="2" stroke-dasharray="4 5"/>'
             f'<polyline points="{pts}" fill="none" stroke="#0C2A4D" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'
             f'<circle cx="{X(len(v) - 1):.1f}" cy="{Y(v[-1]):.1f}" r="6" fill="#0C2A4D"/></svg>')
 
@@ -442,7 +442,7 @@ def groups_page(d, hist):
         a, n = mural("產業", 0, week_of); b, _ = mural("題材", n, week_of)
         few = {k: HEAT["先不排" + k] for k in ("產業", "題材")}; total = sum(map(len, few.values()))
         lis = "".join(f"<p><b>{k}</b></p><ul class=few>{''.join(f'<li>{esc(x)} {v} 家</li>' for x, v in g.items())}</ul>" for k, g in few.items() if g)
-        top_part = (f"{turns()}{a}<h2 class=part>🧩 題材</h2>{b}<div class='folds dark'>" +
+        top_part = (f"{turns()}{a}<h2 class=part>🧩 題材</h2>{b}<div class=folds>" +
                     (f"<details><summary>檔數太少，先不排（{total} 個）</summary><p>成交夠大的公司不到 5 家，一檔股票就會拉歪整組。</p>{lis}</details>" if total else "") +
                     f"<details><summary>📏 怎麼算、怎麼排</summary>{how_heat()}</details></div>")
     # 下半：每週寫的文字，一個族群一塊
@@ -498,7 +498,7 @@ def heat_strip():
     row = lambda label, kind, v: f"<li><b>{label}</b><div>" + "".join(
         f'<a href="{{R}}{tile_url(x["name"])}" style="{paint(HEAT[kind])[x["name"]]}" aria-label="第 {i}，{esc(x["name"])}，{NAMES[x["tier"]]}"><small>{i}</small>{esc(x["short"])}</a>' for i, x in v) + "</div></li>"
     a, b = list(enumerate(HEAT["產業"], 1)), list(enumerate(HEAT["題材"], 1))
-    return (f"<section class=block><h2>🔥 產業熱度</h2><p class=note>{md(HEAT['date'])} 收盤。數字是名次，越亮越熱。{len(a)} 個產業和 {len(b)} 個題材分開排，點一塊看原因。</p>"
+    return (f"<section class=block><h2>🔥 產業熱度</h2><p class=note>{md(HEAT['date'])} 收盤。數字是名次，越金越熱、越藍越冷。{len(a)} 個產業和 {len(b)} 個題材分開排，點一塊看原因。</p>"
             f"<ul class=strip>{row('最熱的產業', '產業', a[:5])}{row('最冷的產業', '產業', a[5:][-3:])}{row('最熱的題材', '題材', b[:3])}</ul></section>")
 
 
@@ -711,6 +711,10 @@ def plain_page(kind, name):
          "", f"股價到 {HEAT['date'].replace('-', '/')} 收盤。" if HEAT else "")
 
 
+ICON = {"半導體": "🔬", "電子零件": "🔩", "電子系統": "💻", "顯示與光學": "🖥️", "通訊": "📡", "軟體與通路": "📦", "機電、綠能與軍工": "⚙️", "生活消費": "🛒",
+        "原物料與營建": "🏗️", "航運物流": "🚢", "金融": "🏦", "生技醫療": "💊", "題材": "🧩", "美國": "🌎"}
+
+
 def soft_name(name):
     return CLASSES[3].get(name, name)
 
@@ -750,19 +754,19 @@ def industry_index(info):
     for i, (b, v) in enumerate(secs.items()):
         chips += f"<a href=#g{i}>{esc(b)} <small>{len(v)}</small></a>"
         note = "<p class=note>同一家公司可能同時在好幾個題材裡。</p>" if b == "題材" else ""
-        body += f'<section class="block grp" id=g{i}><h2>{esc(b)}</h2>{note}<ul class="cards three small">{"".join(v)}</ul></section>'
+        body += f'<section class="block grp" id=g{i}><h2>{ICON.get(b, "🏷️")} {esc(b)}</h2>{note}<ul class="cards three small">{"".join(v)}</ul></section>'
     find = ('<div class="find ind"><label for=fi>找</label><input id=fi type=search placeholder="產業、公司或代號，例如 聯發科" autocomplete=off><p id=fn role=status></p></div>'
             f'<nav class=chips aria-label=分類><button type=button id=fw aria-pressed=false>📰 每週整理 <small>{len(info)}</small></button>{chips}</nav>')
     days = [day(load(k)[0]) for k in INDUSTRY if k in info] or [""]  # 頁尾寫最近更新的那一頁的日期
     page("industry/", "產業", f"台股 {n} 個產業和 {len(groups['題材'])} 個題材，每個都能看股價熱度、代表股、月營收和有哪些公司。", find + body,
-         top(f"{n} 個產業", "標籤是股價熱度，內文是公司或產業的關鍵數字，兩個看的不一樣。沒有標籤的，是成交夠大的公司太少，先不排。"), "", "最後更新 " + max(days + [HEAT.get("date", "")]).replace("-", "/") + "。")
+         top(f"🏭 {n} 個產業", "標籤是股價熱度，內文是公司或產業的關鍵數字，兩個看的不一樣。沒有標籤的，是成交夠大的公司太少，先不排。"), "", "最後更新 " + max(days + [HEAT.get("date", "")]).replace("-", "/") + "。")
 
 
 # ---------- 產業地圖 ----------
 def map_page():
     body = ""
-    for s in json.loads((ROOT / "map.json").read_text("utf-8"))["steps"]:
-        li = ""
+    for icon, s in zip("🧠🔩☁", json.loads((ROOT / "map.json").read_text("utf-8"))["steps"]):
+        li = ""; icon += "\ufe0f" if icon == "☁" else ""
         for b in s["boxes"]:
             it = "".join(f"<p>{esc(a)} <b>{c}</b>{f' <small>{esc(n)}</small>' if n else ''}</p>" for a, c, n in b["items"])
             to = {"IC 設計／ASIC": "asic", "晶圓代工": "semi", "先進封裝／測試": "osat", "ABF 載板": "pcb", "PCB／銅箔基板（CCL）": "pcb", "記憶體": "memory", "散熱": "cooling",
@@ -770,14 +774,14 @@ def map_page():
                   "機殼／滑軌": "chassis", "AI 伺服器組裝（ODM）": "server", "雲端資料中心（客戶）": "cloud"}.get(b["title"])
             wall = INDUSTRY[to][2] if to else None; t = tag_of(wall)
             href = f"{{R}}{tile_url(wall)}" if t else f"{{R}}industry/{to}/" if to else "{R}groups/"
-            li += (f'<li><a class="card {t["tier"] if t else ""}" href="{href}"><strong>{soft(b["title"])}</strong>'
-                   f'{f"<span>{NAMES[t["tier"]]}</span>" if t else ""}<p class=ds>{esc(b["desc"])}</p><div class=it>{it}</div></a></li>')
-        body += (f'<section class="block step"><h2>{esc(s["title"])}</h2>{f"<p class=note>{esc(s["note"])}</p>" if s["note"] else ""}'
+            li += (f'<li><a class="card side {"s" + t["tier"] if t else ""}" href="{href}"><strong>{soft(b["title"])}</strong>'
+                   f'{f"<span class='badge {t["tier"]}'>{NAMES[t["tier"]]}</span>" if t else ""}<p class=ds>{esc(b["desc"])}</p><div class=it>{it}</div></a></li>')
+        body += (f'<section class="block step"><h2>{icon} {esc(s["title"])}</h2>{f"<p class=note>{esc(s["note"])}</p>" if s["note"] else ""}'
                  f'<ul class="cards three">{li}</ul></section>')
-    key = "".join(f'<span class="card {k}">{v}</span>' for k, v, _ in TIERS)
+    key = "".join(f'<span class="badge {k}">{v}</span>' for k, v, _ in TIERS)
     body += "<p class='note end'>數字是台股代號，每格只列代表公司，不是全部；同一家公司可能出現在不只一格。</p>"
     page("map/", "AI 供應鏈產業地圖", "一台 AI 伺服器從晶片到雲端，台灣公司在哪些環節，現在哪一段最熱。", body,
-         top("AI 供應鏈產業地圖", "顏色是目前的產業熱度，有顏色的點進去看原因，其他的看產業頁。") + f"<p class=legend>{key}<span class=card>沒有追蹤</span></p>")
+         top("🗺️ AI 供應鏈產業地圖", "標籤是目前的產業熱度，有標籤的點進去看原因，其他的看產業頁。") + f"<p class=legend>{key}<span class='badge now'>沒有標籤</span></p>")
 
 
 # ---------- 重要日子、名詞 ----------
@@ -809,7 +813,7 @@ def calendar_page():
     if not any(x[2] for x in ev):
         raise SystemExit("重要日子的文件讀不到日期，停止更新")
     page("calendar/", "重要日子", "台積電法說會、聯準會利率會議、台股休市日，看還有幾天。", '<div id=next hidden></div>' + body,
-         top("重要日子", "日期以官方公告為準。"), src, "最後更新 " + day(sub).replace("-", "/") + "。")
+         top("📅 重要日子", "日期以官方公告為準。"), src, "最後更新 " + day(sub).replace("-", "/") + "。")
 
 
 def glossary_page():
@@ -826,7 +830,7 @@ def glossary_page():
     find = ('<div class=find><label for=q>找名詞</label><input id=q type=search placeholder="例如 CoWoS、除息" autocomplete=off>'
             '<p id=qn aria-live=polite></p></div>')
     page("glossary/", "名詞小辭典", "看不懂的財經和半導體名詞，用白話解釋。", body,
-         top("名詞小辭典", "看不懂的詞來這裡查。") + find + f"<nav class=chips aria-label=分類>{chips}</nav>")
+         top("📖 名詞小辭典", "看不懂的詞來這裡查。") + find + f"<nav class=chips aria-label=分類>{chips}</nav>")
 
 
 # ---------- 課程（PDF 在 site/chips/pdf/ 和 site/trade/pdf/，數字是單課，all 是完整版） ----------
@@ -856,7 +860,7 @@ def course_page(path, title, desc, note, lessons, full, extra=None):
         li += card(f"{i:02d}.pdf", t, f"{i:02d}", say, label=f' aria-label="第 {i} 課 {t}，PDF {n} 頁"')
     if extra:
         li += card(*extra, wide=True)
-    page(path, title, desc, f'<ul class="cards course">{li}</ul>', top(title, note))
+    page(path, title, desc, f'<ul class="cards course">{li}</ul>', top(('🔬 ' if path == 'chips/' else '📈 ') + title, note))
 
 
 def courses():
@@ -968,11 +972,11 @@ def home():
         v = show["大盤"]
         title = f"台股 {md(now['date'])} {'收漲' if v > 0 else '收跌' if v < 0 else '收平盤'}{f' {abs(v):.2f}%' if v else ''}"
         head = (f"<div class=top><h1>{title}</h1>"
-                f"<p><b class=badge>{md(now['date'])} 收盤</b>證交所、櫃買中心收盤價</p></div>")
+                f"<p><b class='badge now'>{md(now['date'])} 收盤</b>證交所、櫃買中心收盤價</p></div>")
         body = f"<ul class=market>{tiles}</ul><div class=today>{week7}</div>"
     else:
         title = e["head"] or "台股盤前整理"
-        head = (f"<div class=top><h1>{esc(title)}</h1><p><b class=badge>{md(e['date'])} 盤前</b>漲跌是 {e['trade']} 收盤的</p></div>")
+        head = (f"<div class=top><h1>{esc(title)}</h1><p><b class='badge now'>{md(e['date'])} 盤前</b>漲跌是 {e['trade']} 收盤的</p></div>")
         body = f"<ul class=market>{tiles}</ul><div class=today>{week7}{more}<p class=note>{e['src']}</p></div>"
     # 這幾天：全部用收盤價算，大盤一個比例尺，四個產業共用一個
     week, names = "", [a for a, _, _ in e["lines"] if any(a in x["pct"] for x in real_days)]

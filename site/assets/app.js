@@ -1,5 +1,4 @@
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // 產業熱度：點一塊，說明卡放在那一排下面。再點一次收起來，一次只開一張
 const heat = $$('.hb'), cardOf = t => document.getElementById(t.getAttribute('aria-controls'));
@@ -56,7 +55,7 @@ $$('.chain [aria-current], .site nav [aria-current]').forEach(a => {
 // 還有幾天（用台灣日期算）
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
 const until = d => Math.round((Date.parse(d) - Date.parse(today)) / 864e5);
-const say = n => n === 0 ? '今天' : n === 1 ? '明天' : `還有 ${n} 天`;
+const say = n => n === 0 ? '今天' : `還有 ${n} 天`;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
 
 const next = document.getElementById('next');
@@ -90,8 +89,9 @@ if (soon) {
   // 最上面的「7 天內的大事」也從同一份日子抓，兩邊不會不一樣
   const w = document.getElementById('week7');
   if (w && list.length) {
-    const near = list.filter(x => x.n < 7), txt = x => `${say(x.n)}（${x.when}）${x.what}`;
-    w.querySelector('span').textContent = near.length ? near.map(txt).join('；') : `沒有。下一個是 ${list[0].when} ${list[0].what}（${say(list[0].n)}）`;
+    const near = list.filter(x => x.n < 7), row = x => { const li = el('li'); li.append(el('strong', x.when), el('p', x.what), el('span', say(x.n), 'left')); return li; };
+    w.querySelector('ul').append(...(near.length ? near : list.slice(0, 1)).map(row));
+    if (!near.length) w.querySelector('b').textContent = '📅 7 天內沒有大事，下一個是';
     w.hidden = false;
   }
 }

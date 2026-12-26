@@ -555,8 +555,8 @@ def worth(v):
     """本益比那一行。v 是 [本益比, 股價淨值比]，虧損的公司沒有本益比"""
     if not v:
         return ""
-    a = f"本益比 <b>{v[0]:,.1f}</b> 倍" if v[0] else "近四季虧損，沒有本益比"
-    return f'<div class=yoy>{a}{f"，股價淨值比 {v[1]:.1f}" if v[1] else ""}</div>'
+    a = f"<span class=nb>本益比 <b>{v[0]:,.1f}</b> 倍</span>" if v[0] else "近四季虧損，沒有本益比"
+    return f'<div class=yoy>{a}{f"，<span class=nb>股價淨值比 {v[1]:.1f}</span>" if v[1] else ""}</div>'
 
 
 def revenue_block(codes):
@@ -579,7 +579,7 @@ def revenue_block(codes):
         top = len(ks) == 13 and v == big
         bars = "".join(f'<i class="{"now" if x == last else ""}" style="--v:{m[x][0] / big:.3f};--k:{i}" title="{x.replace("-", "/")}：{m[x][0] / 1e5:,.2f} 億元"></i>' for i, x in enumerate(ks))
         li += (f'<li data-seen><div><strong>{esc(cos[c]["name"])} <b>{c}</b></strong><span>{int(last[5:])} 月 {val}</span>'
-               f'<div class=yoy>年增率 {pct(y) if y is not None else "—"}{"，近 13 個月最高" if top else ""}</div>{worth(pe["v"].get(c))}{margin_card(mg.get(c))}</div>'
+               f'<div class=yoy>年增率 {pct(y) if y is not None else "—"}{"，<span class=nb>近 13 個月最高</span>" if top else ""}</div>{worth(pe["v"].get(c))}{margin_card(mg.get(c))}</div>'
                f'<p class=rev role=img aria-label="近 {len(ks)} 個月營收，最高 {big / 1e5:,.1f} 億元">{bars}</p>'
                f'<small><b>{ks[0][2:].replace("-", "/")}</b><b>{last[2:].replace("-", "/")}</b></small></li>')
     return (f'<section class=block><h2>📈 營收和本益比</h2><p class=note>月營收到 {newest.replace("-", " 年 ")} 月{f"，本益比到 {md(pe['date'])}" if pe["date"] else ""}，來自公開資訊觀測站、證交所和櫃買中心。'
@@ -648,8 +648,8 @@ def industry_index(info):
     li = ""
     for k, (name, _, wall) in INDUSTRY.items():
         t = tag_of(wall)
-        li += (f'<li><a class="card {t["tier"] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
-               f'{f"<span>{NAMES[t["tier"]]}</span>" if t else ""}<p>{esc(info.get(k, ("", ""))[1])}</p></a></li>')
+        li += (f'<li><a class="card side {"s" + t["tier"] if t else ""}" href="{{R}}industry/{k}/"><strong>{soft(name)}</strong>'
+               f'{f"<span class='badge {t["tier"]}'>{NAMES[t["tier"]]}</span>" if t else ""}<p>{numbers(esc(info.get(k, ("", ""))[1]))}</p></a></li>')
     body = f'<ul class="cards three">{li}</ul>'
     days = [day(load(k)[0]) for k in INDUSTRY if k in info] or [""]  # 頁尾寫最近更新的那一頁的日期
     page("industry/", "產業", f"從 IC 設計、記憶體、散熱到雲端大廠，再加機器人、資安、低軌衛星、無人機，共 {len(INDUSTRY)} 個產業，每週六更新。",
@@ -673,7 +673,7 @@ def map_page():
         body += (f'<section class="block step"><h2>{esc(s["title"])}</h2>{f"<p class=note>{esc(s["note"])}</p>" if s["note"] else ""}'
                  f'<ul class="cards three">{li}</ul></section>')
     key = "".join(f'<span class="card {k}">{v}</span>' for k, v, _ in TIERS)
-    body += "<p class=note>數字是台股代號，每格只列代表公司，不是全部；同一家公司可能出現在不只一格。</p>"
+    body += "<p class='note end'>數字是台股代號，每格只列代表公司，不是全部；同一家公司可能出現在不只一格。</p>"
     page("map/", "AI 供應鏈產業地圖", "一台 AI 伺服器從晶片到雲端，台灣公司在哪些環節，現在哪一段最熱。", body,
          top("AI 供應鏈產業地圖", "顏色是目前的產業熱度，有顏色的點進去看原因，其他的看產業頁。") + f"<p class=legend>{key}<span class=card>沒有追蹤</span></p>")
 
@@ -785,12 +785,12 @@ def closing(name, now):
     """收盤後首頁每一格的說明，全部由收盤價算"""
     if name == "大盤":
         c = now.get("close")
-        return f"加權指數收 {c[0]:,.2f} 點，{'漲' if c[1] >= 0 else '跌'} {abs(c[1]):,.2f} 點。" if c else ""
+        return f"加權指數收 {c[0]:,.2f} 點，{'漲' if c[1] >= 0 else '跌'} {abs(c[1]):,.2f} 點" if c else ""
     f = ROOT / "data/revenue.json"
     cos = json.loads(f.read_text("utf-8"))["cos"] if f.exists() else {}
     st = sorted(((v, cos.get(c, {}).get("name", c)) for c, v in now["stk"].get(name, {}).items()), reverse=True)
-    say = lambda x: f"{x[1]}\u00a0{x[0]:+.1f}%" if x[0] else f"{x[1]}平盤"
-    return f"最好的是{say(st[0])}，最差的是{say(st[-1])}。" if len(st) > 1 else ""
+    row = lambda w, x: f"<span class=bw><i>{w}</i> <b>{esc(x[1])}</b> <span>{f'{x[0]:+.1f}%' if x[0] else '平盤'}</span></span>"
+    return row("最好", st[0]) + row("最差", st[-1]) if len(st) > 1 else ""
 
 
 def breadth(want):
@@ -806,11 +806,11 @@ def breadth(want):
            "少數撐盤": "加權指數在 20 日線上，但一半以上的股票在線下，是少數股票撐著。",
            "過半偏弱": "加權指數在 20 日線下，一半以上的股票也在線下。",
            "普遍偏弱": "加權指數在 20 日線下，七成以上的股票也在線下。"}[b["grade"]]
-    past = "、".join(f'{md(h["date"])} {h["pct"]:.0f}%' for h in b["hist"])
+    past = "".join(f'<li{" class=now" if h is b["hist"][-1] else ""}><span><i style="height:{h["pct"]:.1f}%"><b>{h["pct"]:.0f}%</b></i></span><small>{md(h["date"])}</small></li>' for h in b["hist"])
     return (f'<section class="block breadth"><h2>📊 市場寬度</h2><p class=note>看是大家都漲，還是少數在撐。{md(b["date"])} 收盤，用證交所、櫃買中心收盤價計算。</p>'
-            f'<p class=bnum><em>{b["grade"]}</em><b>{b["pct"]:.0f}%</b> 的股票站上 20 日線（{b["n"]} 檔裡有 {b["above"]} 檔）</p>'
-            f'<div class=bbar aria-hidden=true><i style="width:{b["pct"]:.1f}%"></i></div><p>{say}當天上漲 {b["up"]} 檔、下跌 {b["down"]} 檔。</p>'
-            f'<p class=note>最近 5 個交易日：{past}。只算 20 日平均成交 1 億元以上、股價 10 元以上的上市櫃股票。這只說明現在，不預測之後漲跌。</p></section>')
+            f'<div class=bwrap><div><p class=bnum><em>{b["grade"]}</em><b>{b["pct"]:.0f}%</b></p><p class=bsay>的股票站上 20 日線（{b["n"]} 檔裡有 {b["above"]} 檔）</p>'
+            f'<p>{say}當天上漲 {b["up"]} 檔、下跌 {b["down"]} 檔。</p></div><ol class=bh aria-label="最近 5 個交易日站上 20 日線的比例">{past}</ol></div>'
+            f'<p class=note>虛線是一半。只算 20 日平均成交 1 億元以上、股價 10 元以上的上市櫃股票。這只說明現在，不預測之後漲跌。</p></section>')
 
 
 def home():
@@ -853,15 +853,15 @@ def home():
     show = now["pct"] if closed else e["pct"]
     tiles = ""
     for i, (a, ar, t) in enumerate(e["lines"]):
-        v = show.get(a)
+        v = show.get(a); t = esc(t)
         if closed:
             t = closing(a, now)
             ar = arrow(v) if v is not None else "→"
         tiles += (f'<li class="mk {ARROW[ar][0] if v is None else tone(v, i == 0)}" style="--i:{i}"><strong>{soft(a)}</strong><span class=ar aria-label="{ARROW[ar][1]}">'
-                  f'{ar if v is None else f"{v:+.2f}%" if i == 0 else f"{v:+.1f}%"}</span><p>{esc(t)}</p></li>')
+                  f'{ar if v is None else f"{v:+.2f}%" if i == 0 else f"{v:+.1f}%"}</span><p>{t}</p></li>')
     more = "".join(f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in e["more"])
     ev = [(ds, a, b) for a, b, ds in calendar_events()[2] if ds]
-    week7 = '<p id=week7 hidden><b>📅 7 天內的大事</b>：<span></span></p>'
+    week7 = '<div id=week7 hidden><b>📅 7 天內的大事</b><ul></ul></div>'
     if closed:
         v = show["大盤"]
         title = f"台股 {md(now['date'])} {'收漲' if v > 0 else '收跌' if v < 0 else '收平盤'}{f' {abs(v):.2f}%' if v else ''}"

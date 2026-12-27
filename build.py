@@ -764,24 +764,30 @@ def industry_index(info):
 
 # ---------- 產業地圖 ----------
 def map_page():
-    body = ""
-    for icon, s in zip("🧠🔩☁", json.loads((ROOT / "map.json").read_text("utf-8"))["steps"]):
-        li = ""; icon += "\ufe0f" if icon == "☁" else ""
+    """map.json：wall 是分類表的產業或題材（標籤和連結用），items 和 more 都會顯示；items 的公司每天還會抓月營收和融資，more 只放在地圖上"""
+    steps, names = json.loads((ROOT / "map.json").read_text("utf-8"))["steps"], CLASSES[1]
+    body, chips, seen = "", "", set()
+    for i, s in enumerate(steps, 1):
+        li = ""
         for b in s["boxes"]:
-            it = "".join(f"<p>{esc(a)} <b>{c}</b>{f' <small>{esc(n)}</small>' if n else ''}</p>" for a, c, n in b["items"])
-            to = {"IC 設計／ASIC": "asic", "晶圓代工": "semi", "先進封裝／測試": "osat", "ABF 載板": "pcb", "PCB／銅箔基板（CCL）": "pcb", "記憶體": "memory", "散熱": "cooling",
-                  "電源": "power", "網通／光通訊": "optical", "被動元件（MLCC）": "passive", "連接器": "connector",
-                  "機殼／滑軌": "chassis", "AI 伺服器組裝（ODM）": "server", "雲端資料中心（客戶）": "cloud"}.get(b["title"])
-            wall = INDUSTRY[to][2] if to else None; t = tag_of(wall)
+            cos = b["items"] + b.get("more", []); wall = b["wall"]; seen |= {c for _, c, _ in cos if c}
+            for a, c, _ in cos:
+                if c and names.get(c) != a:
+                    print(f"::warning::產業地圖的 {a} {c} 和分類表對不起來")
+            it = "".join(f"<p>{esc(a)} <b>{c}</b>{f' <small>{esc(n)}</small>' if n else ''}</p>" for a, c, n in cos)
+            t, to = tag_of(wall), b.get("to") or page_of(wall)
+            if wall and not to:
+                print(f"::warning::產業地圖的「{b['title']}」找不到產業頁：{wall}")
             href = f"{{R}}{tile_url(wall)}" if t else f"{{R}}industry/{to}/" if to else "{R}groups/"
             li += (f'<li><a class="card side {"s" + t["tier"] if t else ""}" href="{href}"><strong>{soft(b["title"])}</strong>'
                    f'{f"<span class='badge {t["tier"]}'>{NAMES[t["tier"]]}</span>" if t else ""}<p class=ds>{esc(b["desc"])}</p><div class=it>{it}</div></a></li>')
-        body += (f'<section class="block step"><h2>{icon} {esc(s["title"])}</h2>{f"<p class=note>{esc(s["note"])}</p>" if s["note"] else ""}'
-                 f'<ul class="cards three">{li}</ul></section>')
-    key = "".join(f'<span class="badge {k}">{v}</span>' for k, v, _ in TIERS)
-    body += "<p class='note end'>數字是台股代號，每格只列代表公司，不是全部；同一家公司可能出現在不只一格。</p>"
-    page("map/", "AI 供應鏈產業地圖", "一台 AI 伺服器從晶片到雲端，台灣公司在哪些環節，現在哪一段最熱。", body,
-         top("🗺️ AI 供應鏈產業地圖", "標籤是目前的產業熱度，有標籤的點進去看原因，其他的看產業頁。") + f"<p class=legend>{key}<span class='badge now'>沒有標籤</span></p>")
+        chips += f"<a href=#s{i}>{i} {esc(s['short'])}</a>"
+        body += (f'<section class="block step" id=s{i}><h2>{s["icon"]} {esc(s["title"])}</h2>{f"<p class=note>{esc(s["note"])}</p>" if s["note"] else ""}'
+                 f'<ul class="cards{"" if len(s["boxes"]) > 3 else " three"}">{li}</ul></section>')
+    key = "".join(f'<span class="badge {k}">{v}</span>' for k, v, _ in TIERS); n = sum(len(s["boxes"]) for s in steps)
+    body += "<p class='note end'>數字是台股代號，每格只列代表公司，不是全部；同一家公司可能出現在不只一格。標籤看的是整個產業，不只格子裡的公司。</p>"
+    page("map/", "AI 供應鏈產業地圖", f"一台 AI 伺服器從材料到雲端，分成 {len(steps)} 步、{n} 個環節，看台灣公司在哪裡，現在哪一段最熱。", f"<nav class=chips aria-label=步驟>{chips}</nav>" + body,
+         top("🗺️ AI 供應鏈產業地圖", f"{len(steps)} 步、{n} 個環節、{len(seen)} 家台灣公司。標籤是目前的產業熱度，點一格看原因。") + f"<p class='legend keys'>{key}<span class='badge now'>沒有標籤</span></p>")
 
 
 # ---------- 重要日子、名詞 ----------

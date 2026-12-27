@@ -47,7 +47,7 @@
 | `check.py` | 用官方資料核對產業頁寫的公司名稱、代號和營收，結果在 `data/check.json`（`unsure` 是沒辦法核對的句子） |
 | `build.py` | 用抓到的內容產生所有頁面 |
 | `layout.html` | 每一頁共用的外框、選單 |
-| `map.json` | 產業地圖的內容（直接改這裡） |
+| `map.json` | 產業地圖的內容（直接改這裡）。新公司加在 `more`，只顯示在地圖；放在 `items` 的，每天還會抓月營收和融資 |
 | `site/chips/pdf/`、`site/trade/pdf/` | 兩門課的 PDF（單課和完整版） |
 | `site/assets/` | 顏色、版面（style.css）和互動（app.js） |
 | `data/history/` | 每週的關注度紀錄 |

@@ -1,10 +1,11 @@
 name: 定時更新
-# 時間是 UTC，台灣時間要加 8 小時。每個時段都有第二次當保險。
-# GitHub 的排程常常晚好幾個小時才跑。盤前重點要在 08:10～09:00 上網，所以從半夜開始排很多次，
-# 只有落在這段時間、而且當天的盤前還沒上網才會真的更新，一個早上最多 3 次，其他的幾秒就結束。
+# 時間是 UTC，台灣時間要加 8 小時。
+# GitHub 的排程常常晚 4 到 8 個小時才跑，所以整天排很多次，每次先檢查：落在下面「要更新的時段」、
+# 而且那個時段還沒更新成功，才會真的更新，一個時段最多 3 次，其他的幾秒就結束。時段寫在 gate 裡的 WINDOWS。
 # 要一個時間寫一行：試過用一行寫「每 5 分鐘」，GitHub 15 個小時只跑了 2 次。
 on:
   schedule:
+    # 這 7 個不檢查，跑到就更新，當保險
     - cron: "19 0 * * 1-5"  # 平日 08:19 盤前重點
     - cron: "47 0 * * 1-5"  # 平日 08:47
     - cron: "33 7 * * 1-5"  # 平日 15:33 收盤價、強弱
@@ -12,62 +13,126 @@ on:
     - cron: "37 10 * * 5"  # 週五 18:37 族群文字
     - cron: "7 3 * * 6,0"  # 週末 11:07 產業頁
     - cron: "9 5 * * 6,0"  # 週末 13:09
-    # 下面是平日 00:04～07:54，每 10 分鐘一次，先檢查再決定。結尾的 0-4 是檢查用的記號，別的排程不要用
-    - cron: "4 16 * * 0-4"
-    - cron: "14 16 * * 0-4"
-    - cron: "24 16 * * 0-4"
-    - cron: "34 16 * * 0-4"
-    - cron: "44 16 * * 0-4"
-    - cron: "54 16 * * 0-4"
-    - cron: "4 17 * * 0-4"
-    - cron: "14 17 * * 0-4"
-    - cron: "24 17 * * 0-4"
-    - cron: "34 17 * * 0-4"
-    - cron: "44 17 * * 0-4"
-    - cron: "54 17 * * 0-4"
-    - cron: "4 18 * * 0-4"
-    - cron: "14 18 * * 0-4"
-    - cron: "24 18 * * 0-4"
-    - cron: "34 18 * * 0-4"
-    - cron: "44 18 * * 0-4"
-    - cron: "54 18 * * 0-4"
-    - cron: "4 19 * * 0-4"
-    - cron: "14 19 * * 0-4"
-    - cron: "24 19 * * 0-4"
-    - cron: "34 19 * * 0-4"
-    - cron: "44 19 * * 0-4"
-    - cron: "54 19 * * 0-4"
-    - cron: "4 20 * * 0-4"
-    - cron: "14 20 * * 0-4"
-    - cron: "24 20 * * 0-4"
-    - cron: "34 20 * * 0-4"
-    - cron: "44 20 * * 0-4"
-    - cron: "54 20 * * 0-4"
-    - cron: "4 21 * * 0-4"
-    - cron: "14 21 * * 0-4"
-    - cron: "24 21 * * 0-4"
-    - cron: "34 21 * * 0-4"
-    - cron: "44 21 * * 0-4"
-    - cron: "54 21 * * 0-4"
-    - cron: "4 22 * * 0-4"
-    - cron: "14 22 * * 0-4"
-    - cron: "24 22 * * 0-4"
-    - cron: "34 22 * * 0-4"
-    - cron: "44 22 * * 0-4"
-    - cron: "54 22 * * 0-4"
-    - cron: "4 23 * * 0-4"
-    - cron: "14 23 * * 0-4"
-    - cron: "24 23 * * 0-4"
-    - cron: "34 23 * * 0-4"
-    - cron: "44 23 * * 0-4"
-    - cron: "54 23 * * 0-4"
+    # 下面是先檢查再決定的：每天 00:04～07:54 每 10 分鐘、08:04～23:49 每 15 分鐘。結尾的 0-6 是檢查用的記號，別的排程不要用
+    - cron: "4 16 * * 0-6"
+    - cron: "14 16 * * 0-6"
+    - cron: "24 16 * * 0-6"
+    - cron: "34 16 * * 0-6"
+    - cron: "44 16 * * 0-6"
+    - cron: "54 16 * * 0-6"
+    - cron: "4 17 * * 0-6"
+    - cron: "14 17 * * 0-6"
+    - cron: "24 17 * * 0-6"
+    - cron: "34 17 * * 0-6"
+    - cron: "44 17 * * 0-6"
+    - cron: "54 17 * * 0-6"
+    - cron: "4 18 * * 0-6"
+    - cron: "14 18 * * 0-6"
+    - cron: "24 18 * * 0-6"
+    - cron: "34 18 * * 0-6"
+    - cron: "44 18 * * 0-6"
+    - cron: "54 18 * * 0-6"
+    - cron: "4 19 * * 0-6"
+    - cron: "14 19 * * 0-6"
+    - cron: "24 19 * * 0-6"
+    - cron: "34 19 * * 0-6"
+    - cron: "44 19 * * 0-6"
+    - cron: "54 19 * * 0-6"
+    - cron: "4 20 * * 0-6"
+    - cron: "14 20 * * 0-6"
+    - cron: "24 20 * * 0-6"
+    - cron: "34 20 * * 0-6"
+    - cron: "44 20 * * 0-6"
+    - cron: "54 20 * * 0-6"
+    - cron: "4 21 * * 0-6"
+    - cron: "14 21 * * 0-6"
+    - cron: "24 21 * * 0-6"
+    - cron: "34 21 * * 0-6"
+    - cron: "44 21 * * 0-6"
+    - cron: "54 21 * * 0-6"
+    - cron: "4 22 * * 0-6"
+    - cron: "14 22 * * 0-6"
+    - cron: "24 22 * * 0-6"
+    - cron: "34 22 * * 0-6"
+    - cron: "44 22 * * 0-6"
+    - cron: "54 22 * * 0-6"
+    - cron: "4 23 * * 0-6"
+    - cron: "14 23 * * 0-6"
+    - cron: "24 23 * * 0-6"
+    - cron: "34 23 * * 0-6"
+    - cron: "44 23 * * 0-6"
+    - cron: "54 23 * * 0-6"
+    - cron: "4 0 * * 0-6"
+    - cron: "21 0 * * 0-6"
+    - cron: "34 0 * * 0-6"
+    - cron: "49 0 * * 0-6"
+    - cron: "4 1 * * 0-6"
+    - cron: "19 1 * * 0-6"
+    - cron: "34 1 * * 0-6"
+    - cron: "49 1 * * 0-6"
+    - cron: "4 2 * * 0-6"
+    - cron: "19 2 * * 0-6"
+    - cron: "34 2 * * 0-6"
+    - cron: "49 2 * * 0-6"
+    - cron: "4 3 * * 0-6"
+    - cron: "19 3 * * 0-6"
+    - cron: "34 3 * * 0-6"
+    - cron: "49 3 * * 0-6"
+    - cron: "4 4 * * 0-6"
+    - cron: "19 4 * * 0-6"
+    - cron: "34 4 * * 0-6"
+    - cron: "49 4 * * 0-6"
+    - cron: "4 5 * * 0-6"
+    - cron: "19 5 * * 0-6"
+    - cron: "34 5 * * 0-6"
+    - cron: "49 5 * * 0-6"
+    - cron: "4 6 * * 0-6"
+    - cron: "19 6 * * 0-6"
+    - cron: "34 6 * * 0-6"
+    - cron: "49 6 * * 0-6"
+    - cron: "4 7 * * 0-6"
+    - cron: "19 7 * * 0-6"
+    - cron: "34 7 * * 0-6"
+    - cron: "49 7 * * 0-6"
+    - cron: "4 8 * * 0-6"
+    - cron: "19 8 * * 0-6"
+    - cron: "34 8 * * 0-6"
+    - cron: "49 8 * * 0-6"
+    - cron: "4 9 * * 0-6"
+    - cron: "19 9 * * 0-6"
+    - cron: "34 9 * * 0-6"
+    - cron: "49 9 * * 0-6"
+    - cron: "4 10 * * 0-6"
+    - cron: "19 10 * * 0-6"
+    - cron: "34 10 * * 0-6"
+    - cron: "49 10 * * 0-6"
+    - cron: "4 11 * * 0-6"
+    - cron: "19 11 * * 0-6"
+    - cron: "34 11 * * 0-6"
+    - cron: "49 11 * * 0-6"
+    - cron: "4 12 * * 0-6"
+    - cron: "19 12 * * 0-6"
+    - cron: "34 12 * * 0-6"
+    - cron: "49 12 * * 0-6"
+    - cron: "4 13 * * 0-6"
+    - cron: "19 13 * * 0-6"
+    - cron: "34 13 * * 0-6"
+    - cron: "49 13 * * 0-6"
+    - cron: "4 14 * * 0-6"
+    - cron: "19 14 * * 0-6"
+    - cron: "34 14 * * 0-6"
+    - cron: "49 14 * * 0-6"
+    - cron: "4 15 * * 0-6"
+    - cron: "19 15 * * 0-6"
+    - cron: "34 15 * * 0-6"
+    - cron: "49 15 * * 0-6"
 permissions:
   contents: write
   pages: write
   id-token: write
 jobs:
-  gate:  # 只檢查上面 0-4 結尾的排程，不排進 pages 的隊伍；其他排程不檢查，直接更新
-    if: endsWith(github.event.schedule, ' * * 0-4')
+  gate:  # 只檢查上面 0-6 結尾的排程，不排進 pages 的隊伍；其他排程不檢查，直接更新
+    if: endsWith(github.event.schedule, ' * * 0-6')
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -77,7 +142,7 @@ jobs:
     outputs:
       go: ${{ steps.gate.outputs.go }}
     steps:
-      - name: 現在要不要更新盤前重點
+      - name: 現在要不要更新
         id: gate
         shell: python
         env:
@@ -90,34 +155,51 @@ jobs:
               req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["TOKEN"]})
               return json.load(urllib.request.urlopen(req, timeout=20))
 
-          def written(now, api):
+          def morning(now, api):
               """網站的資料裡有沒有當天日期的盤前標題。"""
               page = base64.b64decode(api("contents/data/docs/daily.html?ref=main")["content"]).decode("utf-8")
               heads = [re.sub("<[^>]+>", "", h) for h in re.findall(r"<h2.*?</h2>", page, re.S)]
               days = [re.search(r"(\d{4})/(\d{1,2})/(\d{1,2})", h) for h in heads if "盤前" in h]
               return (now.year, now.month, now.day) in [tuple(map(int, d.groups())) for d in days if d]
 
+          def closing(now, api):
+              """有沒有用當天收盤價算好的熱度。"""
+              return f"{now:%Y-%m-%d}.json" in [f["name"] for f in api("contents/data/heat?ref=main")]
+
+          # (名稱, 星期幾, 開始, 結束, 怎麼看資料到了沒)。星期一是 0
+          WORK, REST = range(0, 5), range(5, 7)
+          WINDOWS = [
+              ("盤前重點", WORK, "08:10", "09:00", morning),
+              ("收盤價和熱度", WORK, "15:30", "17:00", closing),
+              ("法人買賣超、週五的族群文字", WORK, "18:20", "20:00", None),
+              ("晚上更正後的法人和融資", WORK, "22:05", "23:50", None),
+              ("週末的產業頁", REST, "11:00", "12:30", None),
+              ("週末抽查後的修改", REST, "17:30", "19:00", None),
+          ]
+
           def decide(now, api):
               """now 是台灣時間。回傳 (要不要更新, 原因)。"""
-              if now.weekday() > 4 or not "08:10" <= now.strftime("%H:%M") <= "09:00":
-                  return False, "不在平日 08:10～09:00"
-              since = now.replace(hour=8, minute=10, second=0, microsecond=0) - datetime.timedelta(hours=8)
+              hit = [w for w in WINDOWS if now.weekday() in w[1] and w[2] <= now.strftime("%H:%M") <= w[3]]
+              if not hit:
+                  return False, "不在要更新的時段"
+              name, _, start, _, ready = hit[0]
+              since = now.replace(hour=int(start[:2]), minute=int(start[3:]), second=0, microsecond=0) - datetime.timedelta(hours=8)
               try:
                   new = [d for d in api("deployments?environment=github-pages&per_page=10") if datetime.datetime.strptime(d["created_at"], "%Y-%m-%dT%H:%M:%SZ") >= since]
                   state = [(api(f"deployments/{d['id']}/statuses?per_page=1") or [{"state": "pending"}])[0]["state"] for d in new]  # 最新的在最前面
                   if any(x not in ("success", "inactive", "failure", "error") for x in state):
-                      return False, "正在更新"
-                  if len(new) >= 3:  # 休市日不會有當天的盤前，不要一直重跑
-                      return False, "今天早上已經更新 3 次"
+                      return False, f"{name}：正在更新"
+                  if len(new) >= 3:  # 休市日不會有當天的資料，不要一直重跑
+                      return False, f"{name}：這個時段已經更新 3 次"
                   if any(r["status"] in ("queued", "pending", "waiting", "requested") for r in api("actions/workflows/update.yml/runs?per_page=10")["workflow_runs"]):
-                      return False, "已經有更新在排隊，不要擠掉它"
+                      return False, f"{name}：已經有更新在排隊，不要擠掉它"
                   if new and state[0] in ("success", "inactive"):
-                      if written(now, api):
-                          return False, "當天的盤前已經上網"
-                      return True, "更新過，但還沒有當天的盤前，再試一次"
+                      if ready is None or ready(now, api):
+                          return False, f"{name}：已經上網"
+                      return True, f"{name}：更新過，但還沒有當天的資料，再試一次"
               except Exception as e:
-                  return True, f"查不到更新紀錄，直接更新：{e}"
-              return True, "這段時間還沒更新成功"
+                  return True, f"{name}：查不到更新紀錄，直接更新：{e}"
+              return True, f"{name}：這個時段還沒更新成功"
 
           if __name__ == "__main__":
               now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(hours=8)

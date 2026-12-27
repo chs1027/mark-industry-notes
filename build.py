@@ -273,15 +273,15 @@ def tile_url(name):
     return f"groups/#t-{slug(spot(name))}"
 
 
-# 顏色從最亮的金色一路暗到深藍，每一級從左邊的顏色走到右邊的顏色，級和級之間跳一段
-RAMP = {"a": ("#FFCF5C", "#F3AF37"), "b": ("#D99C3E", "#BC8733"), "c": ("#5B7795", "#3B618B"), "d": ("#235080", "#102C4A")}
+# 兩頭重、中間淺：最熱是金色，偏熱淺金，普通淺藍，最冷深藍。每一級從左邊的顏色走到右邊的顏色，級和級之間跳一段
+RAMP = {"a": ("#FFCF5C", "#F3AF37"), "b": ("#FADA96", "#FBE4B4"), "c": ("#DDE6F1", "#C3D2E6"), "d": ("#235080", "#102C4A")}
 # 兩種版面：p 手機、d 電腦。fit 是要放得下字的最小寬度；top 是第一排（寬度 %, 高, 字級）；其他每級是（一排最多幾塊, 高, 字級）
 VIEWS = {"p": dict(fit=344, top=[(100, 96, 34)], a=(3, 74, 23), b=(3, 60, 18), c=(4, 52, 15), d=(4, 48, 14)),
          "d": dict(fit=960, top=[(40, 124, 40), (30, 124, 34), (30, 124, 34)], a=(5, 92, 25), b=(6, 74, 20), c=(8, 62, 17), d=(8, 56, 16))}
 
 
 def shades(tier, n):
-    """這一級的 n 塊，由亮到暗的底色"""
+    """這一級的 n 塊，從 RAMP 左邊到右邊的底色"""
     a, b = ([int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in RAMP[tier])
     return ["#" + "".join(f"{round(x + (y - x) * k / max(n - 1, 1)):02x}" for x, y in zip(a, b)) for k in range(n)]
 
@@ -291,7 +291,7 @@ def paint(rows):
     out = {}
     for t in NAMES:
         v = [x for x in rows if x["tier"] == t]
-        out.update({x["name"]: f"background:{c};color:{'#0A1F3B' if t in 'ab' else '#fff'}" for x, c in zip(v, shades(t, len(v)))})
+        out.update({x["name"]: f"background:{c};color:{'#0A1F3B' if t in 'abc' else '#fff'}" for x, c in zip(v, shades(t, len(v)))})
     return out
 
 
@@ -428,7 +428,7 @@ def how_heat():
             "".join(f"<p><b>{label}</b>：{t}</p>" for _, label, t in TIERS) +
             f"<p><b>一般股票</b>：每天平均成交 1 億元以上、股價 10 元以上的上市櫃股票{pool}，取漲跌排在中間那檔。它和加權指數不一樣，加權指數受台積電影響很大。</p>"
             f"<p><b>代表股</b>：看上個月最後一個交易日{base}往前 20 天，取平均成交金額最大的 5 家，一個月換一次，由程式挑。</p>"
-            f"<p><b>排法</b>：先照分級，同一級再照熱度分數，分數一樣就看 5 天。排越前面，方塊越大、越亮。{vs}</p>"
+            f"<p><b>排法</b>：先照分級，同一級再照熱度分數，分數一樣就看 5 天。排越前面，方塊越大。{vs}</p>"
             "<p><b>題材</b>：同一家公司可能同時有好幾個題材。</p>"
             f'<p>公式是用 2021 到 2026 年的資料，從 6 套裡比出來的。<a href="{REPORT}">看規則、公式和回測結果</a></p><p>這是描述現在，不是投資建議。</p>')
 
@@ -997,8 +997,8 @@ def home():
         f"<p><b>{esc(a)} {ar}</b>：{esc(t)}</p>" for a, ar, t in x["lines"]) + "".join(
         f"<p><b>{esc(a)}</b>{'：' if a else ''}{esc(b)}</p>" for a, b in x["more"]) + (f"<p class=note>{x['src']}</p>" if x["src"] else "") + "</details>"
         for x in entries[0 if closed else 1:])
-    body += breadth(now.get("date"))
     body += heat_strip()
+    body += breadth(now.get("date"))
     body += (f"<section class=block><h2>📈 這幾天的漲跌</h2><p class=note>紅色往上是漲，綠色往下是跌，長條越長漲跌越多。大盤是加權指數，產業是代表股的平均。</p><ul class=week>{week}</ul>"
              f"<div class=folds>{old}</div></section>")
     if recap:

@@ -47,6 +47,8 @@ def load(name):
         m = re.match(r"https://sites\.google\.com/view/mark-industry-notes/?([^?#]*)", a["href"])
         if m:
             a["href"] = "{R}" + OLD.get(unquote(m[1]).strip("/"), "")
+        if re.match(r"https?://[^/]*yahoo\.com/", a["href"]) and "yahoo" not in text(a).lower():  # 連結其實是 Yahoo 轉載的，就寫清楚
+            a.append("（Yahoo 轉載）")
     sub, secs = "", [("", [])]
     for el in soup.find_all(["h1", "h2", "h3", "p", "table"]):
         if "subtitle" in el.get("class", []):
@@ -933,7 +935,7 @@ def home():
     real = {md(x["date"]): x["pct"] for x in real_days}
     for title, els in secs:
         if "過去的週回顧" in title:
-            past = "".join(f"<h3>{esc(text(e))}</h3>" if e.name == "h3" else f"<p>{e.decode_contents()}</p>" for e in els)
+            past = "".join(f"<h3>{esc(text(e))}</h3>" if e.name == "h3" else f"<p>{e.decode_contents().replace('下週注意：', '接下來注意：')}</p>" for e in els)
         elif "本週回顧" in title:
             recap = (title, els)
         elif "盤前" in title:
@@ -948,7 +950,8 @@ def home():
                 elif m:
                     x["lines"].append((m[1], m[2], m[3]))
                 elif "這週大事" not in t[:8]:  # 大事由程式從「重要日子」抓，不用文件寫的
-                    x["more"].append(t.split("：", 1) if "：" in t else ["", t])
+                    # 文件的標籤固定寫「今天注意」，網頁換成那一天的日期，隔幾天看才不會錯
+                    x["more"].append(t.replace("今天注意：", f"{md(x['date'])} 注意：", 1).split("：", 1) if "：" in t else ["", t])
             m = re.search(r"(\d{1,2}/\d{1,2}) ?(?:早盤|收|盤)", x["lines"][0][2]) if x["lines"] else None
             if not x["head"] and x["lines"]:  # 文件沒寫重點時，用大盤那行的漲跌幅當標題
                 g = re.search(r"[（(]([+＋\-−])?(\d+\.\d+)%", x["lines"][0][2])
@@ -1017,7 +1020,7 @@ def home():
             elif "：" in t and "族群追蹤" not in t[:8]:
                 if t.startswith("最強"):
                     t = t.replace("最強", "最熱").replace("最弱", "最冷")
-                a, b = t.split("：", 1)
+                a, b = t.replace("下週注意：", "接下來注意：", 1).split("：", 1)
                 dl += f"<li><strong>{esc(a)}</strong><p>{numbers(esc(b))}</p></li>"
         body += f'<div class=folds><details class=wrap><summary>{esc(recap[0])}</summary><ul class="cells num recap">{dl}</ul>{rs}</details></div>'
     if past:

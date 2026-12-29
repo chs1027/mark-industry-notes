@@ -109,3 +109,4 @@ footer{background:var(--navy);color:var(--pale);font-size:14px;margin-top:64px;p
 /* 統一 */
 .block>h2{font-size:22px}.top h1{letter-spacing:.01em}.chips a,.chips button,.chain a{border-radius:var(--rs)}
 .keys{margin-bottom:14px}
+.refs{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:4px;margin:12px 0}.refs a{display:flex;flex-direction:column;justify-content:center;min-height:64px;padding:8px 12px;border-radius:var(--rs);text-decoration:none;line-height:1.35}.refs b{font-size:16px}.refs small{font-size:13px}

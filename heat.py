@@ -3,7 +3,7 @@
 ・熱度分數、分級全部直接呼叫 prices.py 的 compute，這裡沒有自己的公式。股價也用 prices.py 存在 .cache/ 的，不另外抓。
 ・哪家公司在哪一組，寫在 industry_classes.txt。標 ※（待確認）的公司不當代表股。
 ・代表股：看上個月最後一個交易日往前 20 天，取平均成交金額最大的 5 家，一個月換一次。門檻和「一般股票」相同。
-  成交夠大的公司不到 5 家，就不排名。
+  成交夠大的公司不到 5 家，就不排名。有 1 到 4 家的，用同一個公式另外算「參考熱度」，不放進名次。
 ・順序：先照分級（最熱、偏熱、普通、最冷），同一級照熱度分數，同分看 5 天差距。
 build.py 只讀最新的那一份來畫，所以某一天沒算出來，網站會留上一份，並寫出那一份的日期。
 
@@ -90,9 +90,17 @@ def work(db, date=None):
         out["先不排" + k] = {n: len(v) for n, v in sorted(who[k].items(), key=lambda x: (-len(x[1]), x[0])) if n not in good}
     # 「每週觀察」和產業頁用的位階和法人。先不排名的組也算一份，只拿來描述，不分級
     few = [(n, v, []) for g in who.values() for n, v in g.items() if 0 < len(v) < REPS]
+    ref = P.compute(db, few, days[-1])["groups"] if few else {}
+    ref_old = P.compute(db, few, days[-1 - BACK])["groups"] if few and old else {}
+    for k in KINDS:  # 參考熱度：公式和分級一樣，只是公司太少，不和其他組排名次
+        rows = [dict(name=n, short=short[n], big=big[n], **{x: ref[n][x] for x in ("tier", "score", "ex", "ex20", "win")},
+                     was=ref_old[n]["tier"] if n in ref_old else "", enough=len(v),
+                     stocks=[[c, names.get(c, c), x[1]] for c, x in ref[n]["stocks"].items()], line=path(lv, ref[n]["stocks"], pool))
+                for n, v in who[k].items() if n in ref]
+        out["參考" + k] = sorted(rows, key=lambda r: (r["tier"], -r["score"], -r["ex"], r["name"]))
     out["細節"] = {n: dict(stage=x["stage"], d20=x["d20"], d60=x["d60"],
                          stocks=[[c, names.get(c, c), v[1], *x["inst"].get(c, [])] for c, v in x["stocks"].items()])
-                 for n, x in {**good, **(P.compute(db, few, days[-1])["groups"] if few else {})}.items()}
+                 for n, x in {**good, **ref}.items()}
     listed = {c for k in ("產業", "不排") for g in groups[k].values() for c in g}
     by = lambda cs: "、".join(c + names.get(c, "") for c in sorted(cs, key=lambda c: -act[c])) or "沒有"
     print(f"熱度牆算到 {out['date']}，代表股看 {out['base']} 為止 20 天，一般股票 {out['pool']} 家")
@@ -106,7 +114,7 @@ if __name__ == "__main__":
         raise SystemExit("還沒有股價，先跑 prices.py")
     w = work(json.loads(gzip.decompress(P.STORE.read_bytes())), next(iter(sys.argv[1:]), None))
     for k in KINDS:
-        print(f"{k}排名 {len(w[k])} 個，先不排 {len(w['先不排' + k])} 個：", "、".join(f"{i}{r['short']}" for i, r in enumerate(w[k], 1)))
+        print(f"{k}排名 {len(w[k])} 個，先不排 {len(w['先不排' + k])} 個，其中有參考熱度 {len(w['參考' + k])} 個：", "、".join(f"{i}{r['short']}" for i, r in enumerate(w[k], 1)))
     pe = json.loads(gzip.decompress(P.STORE.read_bytes())).get("pe")  # 產業頁用的本益比，只存有列出來的公司
     if pe:
         mine = sorted({s[0] for x in w["細節"].values() for s in x["stocks"]} & set(pe["v"]))
